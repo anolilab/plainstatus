@@ -7,5 +7,8 @@
     "triggers": { "crons": ["* * * * *"] },
     // No id: the first deploy makes the database, later ones find it.
     "d1_databases": [{ "binding": "DB" }],
+    // The second look, before a part is called down. Cloudflare runs it in Europe and in America, in turn.
+    "durable_objects": { "bindings": [{ "name": "ELSEWHERE", "class_name": "Elsewhere" }] },
+    "exports": { "Elsewhere": { "type": "durable-object", "storage": "sqlite" } },
     "observability": { "enabled": true }
 }

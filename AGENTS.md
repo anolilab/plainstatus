@@ -8,6 +8,8 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 ## INVARIANTS
 
 - **Never "down" when we do not know.** No result means no reading: nothing outside could be reached, a rate limit answered, a secret or binding is missing, or it redirects.
+- **The second try of a failed `http` check comes from another continent** (`src/elsewhere.ts`), and what it finds counts. Cloudflare failing to run it is
+  not the part's fault: then the second try comes from here.
 - **`rules.ts` is pure**: no clock, no network, no database. A new rule gets a row in its test table.
 - **`/<page>.json` is public**: state words, times and minutes. Never an address, a status code or an error text. The same for posts.
 - **The configuration never leaves the Worker**, and names secrets instead of holding them.
