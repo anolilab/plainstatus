@@ -6,7 +6,8 @@
         "build": "plainstatus build",
         "deploy": "wrangler deploy",
         "preview": "plainstatus preview",
-        "setup": "plainstatus setup"
+        "setup": "plainstatus setup",
+        "update": "npx --yes @anolilab/plainstatus@latest update"
     },
     "dependencies": {
         "@anolilab/plainstatus": "{{version}}"

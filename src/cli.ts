@@ -15,11 +15,13 @@ import { answersFrom, filesOf, findAddress, init } from "./init.ts";
 import { preview, SCENES } from "./preview.ts";
 import { isYes, NO_ADDRESS, setup } from "./setup.ts";
 import { createTools } from "./terminal.ts";
+import { update } from "./update.ts";
 import { renovateHint } from "./updates.ts";
 import { watch } from "./watch.ts";
 
 const HELP = `plainstatus init [folder]    Writes everything a new status page needs into a new folder, and puts it online if you want.
 plainstatus setup            Puts it online: the checker, the page and the App. It goes on where it stopped.
+plainstatus update           Brings the package, the workflows and the issue forms up to date.
 plainstatus preview          Shows the page on this computer, with made-up results. It needs nothing online.
 plainstatus build            Reads the issues of the page's repository and writes the page.
 plainstatus watch            Looks whether the checker still checks, and opens an issue when it does not.
@@ -131,8 +133,14 @@ const putOnline = async (folder: string, configFile: string): Promise<void> => {
     );
 };
 
-const start = async (into: string | undefined, given: Given, configFile: string): Promise<void> => {
+const readVersion = async (): Promise<string> => {
     const { version } = JSON.parse(await readFile(inPackage("../package.json"), "utf8")) as { version: string };
+
+    return version;
+};
+
+const start = async (into: string | undefined, given: Given, configFile: string): Promise<void> => {
+    const version = await readVersion();
     const { ask, run: execute } = createTools(".");
     const { code, output } = await execute("gh", ["api", "user", "--jq", ".login"]);
     const answers = await answersFrom(given, code === 0 ? output : undefined, process.stdin.isTTY ? ask : undefined);
@@ -209,6 +217,12 @@ const run = async (): Promise<void> => {
         }
         case "setup": {
             await putOnline(folder ?? ".", values.config);
+            break;
+        }
+        case "update": {
+            const into = folder ?? ".";
+
+            await update(inPackage("../template"), into, await readVersion(), { given: values.updates, isAsking: process.stdin.isTTY }, createTools(into));
             break;
         }
         case "watch": {

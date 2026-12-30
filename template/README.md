@@ -56,7 +56,8 @@ The page and the checker come as one package, `@anolilab/plainstatus`. When you 
 something new: merge it, and the page is built again. The checker is deployed too if GitHub does that for you (see below), otherwise run `npm run deploy`.
 Renovate needs [its App](https://github.com/apps/renovate) on this repository.
 
-By hand: `npm install @anolilab/plainstatus@latest`, then `npm run deploy`, and push.
+The workflows and the issue forms in `.github` are copies. `npm run update` brings them up to date too, and the package with them. Look at it with `git diff`,
+then `npm run deploy`, commit and push.
 
 ## If you want
 
