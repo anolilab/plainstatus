@@ -1,3 +1,9 @@
+## [0.4.1](https://github.com/anolilab/plainstatus/compare/v0.4.0...v0.4.1) (2026-12-30)
+
+### Bug Fixes
+
+* Renovate opens no issue of its own between the posts ([#36](https://github.com/anolilab/plainstatus/issues/36)) ([697f40d](https://github.com/anolilab/plainstatus/commit/697f40d95d2d7844fad448e81548c7c62652cc1c))
+
 ## [0.4.0](https://github.com/anolilab/plainstatus/compare/v0.3.0...v0.4.0) (2026-12-30)
 
 ### Features
