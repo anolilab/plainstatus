@@ -49,6 +49,13 @@ const besides = (data: PageData, bad: Parts, said: Parts): string | undefined =>
         .join(" ");
 };
 
+/** A part of a group is named with it, as "Preview" alone does not say which one. */
+const fullName = (data: PageData, { id, name }: Parts[number]): string => {
+    const group = data.parts.find((part) => part.id === id)?.group;
+
+    return group === undefined ? name : `${name} (${group})`;
+};
+
 const fromChecks = (data: PageData, bad: PublicStatus["parts"]): Said => {
     const texts = TEXTS[data.language];
     const down = bad.filter(({ state }) => state === "down");
@@ -58,7 +65,10 @@ const fromChecks = (data: PageData, bad: PublicStatus["parts"]): Said => {
     let title = tone === "down" ? texts.severalDown(data.name) : texts.severalSlow(data.name);
 
     if (only && worst.length === 1) {
-        title = tone === "down" ? (data.parts.find(({ id }) => id === only.id)?.problem ?? texts.partDown(only.name)) : texts.partSlow(only.name);
+        title =
+            tone === "down"
+                ? (data.parts.find(({ id }) => id === only.id)?.problem ?? texts.partDown(fullName(data, only)))
+                : texts.partSlow(fullName(data, only));
     } else if (down.length === data.parts.length) {
         title = texts.isDown(data.name);
     }

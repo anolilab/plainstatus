@@ -95,6 +95,12 @@ describe("the big sentence", () => {
         expect(sentence(status(), [post({ ...work, startsAt: "2026-12-30T12:30:00Z" })]).title).toBe("Example works.");
     });
 
+    it("names the group of a part", () => {
+        const parts = data.parts.map((part) => (part.id === "files" ? { ...part, group: "Documents" } : part));
+
+        expect(say({ ...data, parts }, status("works", "slow"), clock, NOW).title).toBe("Files (Documents): slow.");
+    });
+
     it("tells the last problem, or since when there was none", () => {
         expect(sentence(status()).detail).toBe("No problem since we started to check on 25 December.");
         expect(sentence(status(), [post({ endsAt: "2026-12-30T11:18:00Z" })]).detail).toBe("Last problem: 30 December, 18\u{A0}minutes.");

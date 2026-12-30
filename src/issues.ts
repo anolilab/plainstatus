@@ -106,7 +106,7 @@ const sectionsOf = (body: string): { rest: string; sections: Partial<Record<keyo
     return { rest: rest.join("\n").trim(), sections: Object.fromEntries(filled) as typeof sections };
 };
 
-/** Names or ids, as a list or with commas. A checkbox counts when it is ticked. */
+/** Names or ids, or the name of a group for all its parts, as a list or with commas. A checkbox counts when it is ticked. */
 const partsOf = (page: PageConfig, text = ""): string[] => {
     const words = new Set(
         text
@@ -115,7 +115,9 @@ const partsOf = (page: PageConfig, text = ""): string[] => {
             .map((line) => line.trim().replace(LIST_MARK, "").trim().replace(TICKED, "").trim().toLowerCase()),
     );
 
-    return page.parts.filter(({ id, name }) => words.has(id) || words.has(name.toLowerCase())).map(({ id }) => id);
+    return page.parts
+        .filter(({ group, id, name }) => [group, id, name].some((word) => word !== undefined && words.has(word.toLowerCase())))
+        .map(({ id }) => id);
 };
 
 const timeOf = (match: RegExpExecArray | null): string | undefined => (match ? new Date(Number(match[1])).toISOString() : undefined);

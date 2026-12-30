@@ -29,9 +29,13 @@ export type Check =
     | { binding: string; kind: "worker"; options: RequestOptions; path: string };
 
 export interface PartConfig {
+    /** What belongs to it, in a few words people know: "Signing in, opening a chat, sending a message". */
+    about?: string;
     check: Check;
     /** What a failed check means. "slow" for a part that still works without it, only worse. Default: "down". */
     failsAs?: "down" | "slow";
+    /** Parts with the same group stand together under this name, where the first of them stands. */
+    group?: string;
     /** Keeps the history: do not change it later. */
     id: string;
     name: string;

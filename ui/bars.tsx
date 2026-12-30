@@ -26,38 +26,76 @@ interface Open {
     x: number;
 }
 
+export interface Row {
+    days: Day[];
+    id: string;
+    name: string;
+}
+
 interface Properties {
     clock: Clock;
     data: PageData;
-    days: Day[];
     name: string;
     now: number;
-    part: string;
+    /** One part, or all of a group, which then share a row. */
+    rows: Row[];
 }
 
-const postsOn = (posts: Post[], part: string, date: string, now: number): Post[] => {
+/** The worst of a day. Two parts that failed at once are not added up: nobody waited twice. */
+const mergeDays = (rows: Row[]): Map<string, Day> => {
+    const merged = new Map<string, Day>();
+
+    const all = rows.flatMap(({ days }) => days);
+
+    for (const day of all) {
+        const known = merged.get(day.day);
+
+        merged.set(day.day, {
+            checked: Math.max(day.checked, known?.checked ?? 0),
+            day: day.day,
+            down: Math.max(day.down, known?.down ?? 0),
+            slow: Math.max(day.slow, known?.slow ?? 0),
+        });
+    }
+
+    return merged;
+};
+
+const postsOn = (posts: Post[], rows: Row[], date: string, now: number): Post[] => {
     const from = Date.parse(date);
 
     return posts.filter(
         ({ endsAt, parts, startsAt }) =>
-            Date.parse(startsAt) < from + DAY && (endsAt === null ? now : Date.parse(endsAt)) >= from && (parts.length === 0 || parts.includes(part)),
+            Date.parse(startsAt) < from + DAY &&
+            (endsAt === null ? now : Date.parse(endsAt)) >= from &&
+            (parts.length === 0 || rows.some(({ id }) => parts.includes(id))),
     );
 };
 
-const Card = ({ clock, data, date, day, now, part }: Pick<Properties, "clock" | "data" | "now" | "part"> & { date: string; day: Day | undefined }) => {
+const Card = ({ clock, data, date, now, rows }: Omit<Properties, "name"> & { date: string }) => {
     const texts = TEXTS[data.language];
-    const posts = postsOn(data.posts, part, date, now);
-    const lines: ComponentChildren[] = [];
+    const posts = postsOn(data.posts, rows, date, now);
+    const days = rows.map(({ days: all, name }) => {
+        return { day: all.find((entry) => entry.day === date), name };
+    });
+    const lines: ComponentChildren[] = days.flatMap(({ day, name }) => {
+        if (!isBad(day)) {
+            return [];
+        }
 
-    if (day === undefined) {
-        lines.push(texts.notChecked);
-    } else if (isBad(day)) {
-        lines.push(
-            ...(day.down > 0 ? [<span class="text-bad">{`${texts.states.down}: ${texts.duration(day.down)}`}</span>] : []),
-            ...(day.slow > 0 ? [<span class="text-warn">{`${texts.states.slow}: ${texts.duration(day.slow)}`}</span>] : []),
-        );
-    } else {
-        lines.push(texts.noProblem);
+        const say = (state: "down" | "slow", minutes: number): string =>
+            rows.length > 1
+                ? `${name}: ${texts.states[state].toLocaleLowerCase(data.language)}, ${texts.duration(minutes)}`
+                : `${texts.states[state]}: ${texts.duration(minutes)}`;
+
+        return [
+            ...(day.down > 0 ? [<span class="text-bad">{say("down", day.down)}</span>] : []),
+            ...(day.slow > 0 ? [<span class="text-warn">{say("slow", day.slow)}</span>] : []),
+        ];
+    });
+
+    if (lines.length === 0) {
+        lines.push(days.some(({ day }) => day) ? texts.noProblem : texts.notChecked);
     }
 
     return (
@@ -67,7 +105,7 @@ const Card = ({ clock, data, date, day, now, part }: Pick<Properties, "clock" | 
                 <p key={index}>{line}</p>
             ))}
             {posts.map(({ number, title }) => (
-                <p class="mt-1 break-words" key={number}>
+                <p class="mt-1 wrap-anywhere" key={number}>
                     <a href={`#post-${String(number)}`}>{title}</a>
                 </p>
             ))}
@@ -76,11 +114,11 @@ const Card = ({ clock, data, date, day, now, part }: Pick<Properties, "clock" | 
 };
 
 /** The last days of a part. A day with a problem is a button. Every day answers to a pointer. */
-export const Bars = ({ clock, data, days, name, now, part }: Properties) => {
+export const Bars = ({ clock, data, name, now, rows }: Properties) => {
     const texts = TEXTS[data.language];
     const root = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState<Open>();
-    const checked = new Map(days.map((day) => [day.day, day]));
+    const checked = mergeDays(rows);
     const dates = Array.from({ length: DAYS }, (_, index) => new Date(now - (DAYS - 1 - index) * DAY).toISOString().slice(0, 10));
 
     const show = (bar: HTMLElement | null | undefined, isHeld: boolean): void => {
@@ -127,7 +165,7 @@ export const Bars = ({ clock, data, days, name, now, part }: Properties) => {
 
     return (
         <div
-            class="relative mt-2.5"
+            class="relative"
             onClick={(event) => {
                 if ((event.target as Element).closest("[data-card]")) {
                     return;
@@ -163,7 +201,7 @@ export const Bars = ({ clock, data, days, name, now, part }: Properties) => {
             }}
             ref={root}
         >
-            {days.length > 0 && days.every((day) => !isBad(day)) && <p class="sr-only">{texts.barLabel(name, days.length)}</p>}
+            {checked.size > 0 && rows.every(({ days }) => days.every((day) => !isBad(day))) && <p class="sr-only">{texts.barLabel(name, checked.size)}</p>}
             <div class="flex h-[26px] items-end gap-0.5">
                 {dates.map((date, index) => {
                     const day = checked.get(date);
@@ -203,7 +241,7 @@ export const Bars = ({ clock, data, days, name, now, part }: Properties) => {
                     data-card
                     style={{ left: `${String(open.x * 100)}%`, transform: `translateX(-${String(open.x * 100)}%)` }}
                 >
-                    <Card clock={clock} data={data} date={open.date} day={checked.get(open.date)} now={now} part={part} />
+                    <Card clock={clock} data={data} date={open.date} now={now} rows={rows} />
                 </div>
             )}
         </div>

@@ -22,6 +22,8 @@ page: Preact, Tailwind, `say.ts` for the big sentence.
 - **The first render in the browser equals the built HTML** (`builtAt`, the page's zone). The visitor's clock comes after.
 - **Only the big sentence is read out when it changes** (`aria-live`). Minutes count beside it, and would be read each time.
 - **A day with a problem is a button**, every other day answers to a pointer only: 90 stops a part would lock the keyboard in.
+- **Nothing moves while someone reads.** The first answer decides whether a group starts open, after that only the visitor does. The bars of every row have
+  the same width, so a day stands at the same place in each.
 - **File names without a hash**: a page that a browser kept must still find its style.
 - **At most 50 calls to the outside a run** (`CALLS`): a new kind of call changes that sum.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.

@@ -25,7 +25,7 @@ const Line = ({ canCopy, language, text }: { canCopy: boolean; language: PageDat
 
     return (
         <div class="mt-2 flex items-center gap-2">
-            <code class="min-w-0 flex-1 rounded-md bg-step px-2 py-1.5 font-mono text-xs break-all">{text}</code>
+            <code class="min-w-0 flex-1 rounded-md bg-step px-2 py-1.5 font-mono text-xs wrap-anywhere">{text}</code>
             {canCopy && (
                 <button
                     class="min-h-9 cursor-pointer rounded-md border border-edge px-3 font-medium hover:bg-step"

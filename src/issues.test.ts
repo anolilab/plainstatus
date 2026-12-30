@@ -13,7 +13,7 @@ const page: PageConfig = {
     name: "Example",
     parts: [
         { check: http("https://example.com"), id: "site", name: "Website" },
-        { check: http("https://example.com"), id: "files", name: "Reading files" },
+        { check: http("https://example.com"), group: "Documents", id: "files", name: "Reading files" },
     ],
     repository: "example/status",
     timeZone: "Europe/Berlin",
@@ -83,6 +83,10 @@ describe("a post", () => {
             startsAt: "2027-01-03T05:00:00.000Z",
             updates: [{ text: "No files." }],
         });
+    });
+
+    it("names a group for all its parts", () => {
+        expect(only(issue({ body: "### Parts\n\ndocuments" }))?.parts).toEqual(["files"]);
     });
 
     it("about planned work without an end lasts until it is closed", () => {
