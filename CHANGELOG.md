@@ -1,3 +1,17 @@
+## [0.1.1](https://github.com/anolilab/plainstatus/compare/v0.1.0...v0.1.1) (2026-12-30)
+
+### Bug Fixes
+
+* **deps:** update dependency domutils@<4.1.0 to ^4.1.2 ([#25](https://github.com/anolilab/plainstatus/issues/25)) ([3d88125](https://github.com/anolilab/plainstatus/commit/3d88125ad61ae12d7bace46ff807295a6bbdb872))
+
+### Documentation
+
+* what a new page says in its first minutes, and what is next ([#26](https://github.com/anolilab/plainstatus/issues/26)) ([b1ca457](https://github.com/anolilab/plainstatus/commit/b1ca457fb5fd4ae119199ebfbb37725f2b7a296c))
+
+### Continuous Integration
+
+* run the browser tests in Playwright's own image ([#27](https://github.com/anolilab/plainstatus/issues/27)) ([e658582](https://github.com/anolilab/plainstatus/commit/e6585829de2120519c4eb5085947477a143e17ec))
+
 ## [0.1.0](https://github.com/anolilab/plainstatus/compare/v0.0.0...v0.1.0) (2026-12-30)
 
 ### Features
