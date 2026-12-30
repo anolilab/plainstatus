@@ -1,4 +1,5 @@
 /** What the build hands to the page. It is written into the HTML, so everything in it is public. */
+import { MINUTE } from "./limits.ts";
 import type { Language } from "./texts.ts";
 
 export interface Update {
@@ -27,6 +28,12 @@ export interface PagePart {
     problem?: string;
 }
 
+/** What stands in the page, and again in `page.json` for a tab that stays open. */
+export interface Built {
+    builtAt: number;
+    data: PageData;
+}
+
 export interface PageData {
     /** Where the checker answers. */
     answer: string;
@@ -48,8 +55,11 @@ export interface PageData {
     view: "archive" | "now";
 }
 
+/** Planned work whose issue was closed before it began. */
+export const isCalledOff = ({ endsAt, kind, startsAt }: Post): boolean => kind === "planned" && endsAt !== null && endsAt <= startsAt;
+
 /** Planned work can stay open as an issue after its end. A problem is over when its issue is closed. */
 export const isOver = ({ endsAt }: Post, now: number): boolean => endsAt !== null && Date.parse(endsAt) <= now;
 
 export const minutesOf = ({ endsAt, startsAt }: Post, now: number): number =>
-    Math.max(0, Math.round(((endsAt === null ? now : Date.parse(endsAt)) - Date.parse(startsAt)) / 60_000));
+    Math.max(0, Math.round(((endsAt === null ? now : Date.parse(endsAt)) - Date.parse(startsAt)) / MINUTE));

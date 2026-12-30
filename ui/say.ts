@@ -1,15 +1,16 @@
 /** The one sentence at the top. Pure, so every case has a test. */
+import { DAY, DAYS_SHOWN, SILENT_AFTER } from "../src/limits.ts";
 import type { PageData, Post } from "../src/page.ts";
 import { isOver, minutesOf } from "../src/page.ts";
 import { isPlannedAt } from "../src/planned.ts";
-import type { PublicStatus } from "../src/rules.ts";
+import type { PublicState, PublicStatus } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
 import type { Clock } from "./clock.ts";
+import type { LivePart } from "./live.ts";
+import { joinParts } from "./live.ts";
 
 /** `asking` before the first answer, `silent` when none comes, `offline` when the visitor has no network. */
 export type Answer = PublicStatus | "asking" | "offline" | "silent";
-
-export type Tone = "down" | "planned" | "slow" | "unknown" | "works";
 
 export interface Said {
     /** Small and quiet, below the text. */
@@ -17,64 +18,65 @@ export interface Said {
     since?: string;
     text?: string;
     title: string;
-    tone: Tone;
+    tone: PublicState;
 }
-
-const SILENT_AFTER = 10 * 60_000;
 
 /** A checker that has not checked for long is as good as none. An old "works" is never shown. */
 export const freshen = (answer: Answer, now: number): Answer =>
     typeof answer === "object" && (answer.checkedAt === null || now - Date.parse(answer.checkedAt) > SILENT_AFTER) ? "silent" : answer;
+
+/** It was good when it came, and got old here, because nobody asked or nobody could. That says nothing about the checker. */
+export const isOutdated = (answer: Answer, heardAt: number, now: number): boolean =>
+    typeof freshen(answer, heardAt) === "object" && freshen(answer, now) === "silent";
 
 const SENTENCE_END = /[.!?…。]$/u;
 const asSentence = (title: string): string => (SENTENCE_END.test(title) ? title : `${title}.`);
 
 const earliest = (times: (string | null)[]): string | undefined => times.filter((time) => time !== null).toSorted((a, b) => a.localeCompare(b))[0];
 
-type Parts = PublicStatus["parts"];
+const namesOf = (parts: LivePart[]): string => parts.map(({ name }) => name).join(", ");
 
-/** What is wrong beside what was already said. "All else works" only when that is true. */
-const besides = (data: PageData, bad: Parts, said: Parts): string | undefined => {
+const inState = (parts: LivePart[], state: PublicState): LivePart[] => parts.filter((part) => part.state === state);
+
+const isBad = ({ state }: LivePart): boolean => state === "down" || state === "slow";
+
+/** Everything about the parts that nothing was said about yet. "All else works" only when that is true. */
+const besides = (data: PageData, parts: LivePart[], said: LivePart[]): string => {
     const texts = TEXTS[data.language];
-    const rest = bad.filter((part) => !said.includes(part));
+    const rest = parts.filter((part) => !said.includes(part));
 
-    if (rest.length === 0) {
-        return bad.length < data.parts.length ? texts.elseWorks : undefined;
+    if (rest.every(({ state }) => state === "works")) {
+        return rest.length > 0 ? texts.elseWorks : "";
     }
 
-    return (["down", "slow"] as const)
-        .map((state) => [texts.states[state], rest.filter((part) => part.state === state).map(({ name }) => name)] as const)
-        .filter(([, names]) => names.length > 0)
-        .map(([word, names]) => `${word}: ${names.join(", ")}.`)
-        .join(" ");
+    return [
+        ...(["down", "slow", "planned"] as const).flatMap((state) => {
+            const named = inState(rest, state);
+
+            return named.length > 0 ? [`${texts.states[state]}: ${namesOf(named)}.`] : [];
+        }),
+        ...(inState(rest, "unknown").length > 0 ? [texts.noResult(namesOf(inState(rest, "unknown")))] : []),
+    ].join(" ");
 };
 
 /** A part of a group is named with it, as "Preview" alone does not say which one. */
-const fullName = (data: PageData, { id, name }: Parts[number]): string => {
-    const group = data.parts.find((part) => part.id === id)?.group;
+const fullName = ({ group, name }: LivePart): string => (group === undefined ? name : `${name} (${group})`);
 
-    return group === undefined ? name : `${name} (${group})`;
-};
-
-const fromChecks = (data: PageData, bad: PublicStatus["parts"]): Said => {
+const fromChecks = (data: PageData, parts: LivePart[]): Said => {
     const texts = TEXTS[data.language];
-    const down = bad.filter(({ state }) => state === "down");
-    const worst = down.length > 0 ? down : bad;
+    const tone = inState(parts, "down").length > 0 ? "down" : "slow";
+    const worst = inState(parts, tone);
     const [only] = worst;
-    const tone = down.length > 0 ? "down" : "slow";
     let title = tone === "down" ? texts.severalDown(data.name) : texts.severalSlow(data.name);
 
     if (only && worst.length === 1) {
-        title =
-            tone === "down"
-                ? (data.parts.find(({ id }) => id === only.id)?.problem ?? texts.partDown(fullName(data, only)))
-                : texts.partSlow(fullName(data, only));
-    } else if (down.length === data.parts.length) {
+        title = tone === "down" ? (only.problem ?? texts.partDown(fullName(only))) : texts.partSlow(fullName(only));
+    } else if (tone === "down" && worst.length === parts.length) {
         title = texts.isDown(data.name);
     }
 
     return {
-        detail: besides(data, bad, worst),
+        detail: besides(data, parts, worst),
         since: earliest(worst.map(({ since }) => since)),
         text: texts.foundByChecks,
         title: asSentence(title),
@@ -82,18 +84,40 @@ const fromChecks = (data: PageData, bad: PublicStatus["parts"]): Said => {
     };
 };
 
-const allGood = (data: PageData, status: PublicStatus, clock: Clock, now: number): Said => {
-    const texts = TEXTS[data.language];
-    const last = data.posts.find((post) => post.kind === "problem" && isOver(post, now));
-    const said: Said = { title: texts.works(data.name), tone: "works" };
+/** The last day the checks found a problem, and the most minutes one part had. A short problem gets no post, so the posts alone do not know. */
+const lastBadDay = (parts: LivePart[]): { day: string; minutes: number } | undefined => {
+    const bad = parts.flatMap(({ days }) => days).filter(({ down, slow }) => down + slow > 0);
+    const day = bad
+        .map((entry) => entry.day)
+        .toSorted((a, b) => a.localeCompare(b))
+        .at(-1);
 
-    if (last) {
-        return { ...said, detail: texts.lastProblem(clock.day(last.startsAt), texts.duration(minutesOf(last, now))) };
+    return day === undefined ? undefined : { day, minutes: Math.max(...bad.filter((entry) => entry.day === day).map(({ down, slow }) => down + slow)) };
+};
+
+const historyOf = (data: PageData, parts: LivePart[], clock: Clock, now: number): string | undefined => {
+    const texts = TEXTS[data.language];
+    const post = data.posts.find((entry) => entry.kind === "problem" && isOver(entry, now));
+    const found = lastBadDay(parts);
+
+    if (found && (post?.endsAt ?? "").slice(0, 10) < found.day) {
+        return texts.lastProblem(clock.date(found.day), texts.duration(found.minutes));
     }
 
-    const firstDay = earliest(status.parts.map(({ days }) => days[0]?.day ?? null));
+    if (post) {
+        return texts.lastProblem(clock.day(post.startsAt), texts.duration(minutesOf(post, now)));
+    }
 
-    return firstDay === undefined ? said : { ...said, detail: texts.noProblemSince(clock.day(`${firstDay}T12:00:00Z`)) };
+    const firstDay = earliest(parts.map(({ days }) => days[0]?.day ?? null));
+
+    if (firstDay === undefined) {
+        return undefined;
+    }
+
+    // Older days are forgotten, so the first one that is known is not when it began.
+    return data.hasArchive || now - Date.parse(firstDay) >= (DAYS_SHOWN - 1) * DAY
+        ? texts.noProblemFor(DAYS_SHOWN)
+        : texts.noProblemSince(clock.date(firstDay));
 };
 
 /** What the checks add to a post. */
@@ -104,18 +128,20 @@ const besidePost = (data: PageData, post: Post, answer: Answer): string => {
         return answer === "silent" ? texts.cannotCheck(data.name) : "";
     }
 
-    const bad = answer.parts.filter(({ state }) => state === "down" || state === "slow");
+    const parts = joinParts(data.parts, answer);
 
-    if (bad.length === 0) {
-        return answer.parts.every(({ state }) => state === "works") ? texts.noProblemFound : "";
+    if (parts.every(({ state }) => state === "works")) {
+        return texts.noProblemFound;
     }
 
-    // A post that names no parts is about the one that fails. When several do, nobody knows which.
-    const isTheOne = bad.length === 1 && post.parts.length === 0;
-    const said = bad.filter(({ id }) => isTheOne || post.parts.includes(id));
-    const isAllKnown = answer.parts.every(({ state }) => state !== "unknown" && state !== "planned");
+    const bad = parts.filter((part) => isBad(part));
 
-    return isAllKnown || said.length < bad.length ? (besides(data, bad, said) ?? "") : "";
+    // A post that names no parts is about the one that fails. When several do, nobody knows which.
+    return besides(
+        data,
+        parts,
+        bad.filter(({ id }) => (bad.length === 1 && post.parts.length === 0) || post.parts.includes(id)),
+    );
 };
 
 /** What an author wrote leads, then what the checks found. */
@@ -147,27 +173,33 @@ const fromPlan = (data: PageData, work: Post, clock: Clock): Said => {
 
 const fromStatus = (data: PageData, status: PublicStatus, clock: Clock, now: number): Said => {
     const texts = TEXTS[data.language];
-    const bad = status.parts.filter(({ state }) => state === "down" || state === "slow");
-    const unknown = status.parts.filter(({ state }) => state === "unknown");
-    const noResult = texts.noResult(unknown.map(({ name }) => name).join(", "));
+    const parts = joinParts(data.parts, status);
+    const unknown = inState(parts, "unknown");
 
-    if (unknown.length === status.parts.length) {
+    if (unknown.length === parts.length) {
         return { text: texts.cannotCheckHint, title: texts.cannotCheck(data.name), tone: "unknown" };
     }
 
-    if (bad.length > 0) {
-        const said = fromChecks(data, bad);
-
-        return unknown.length > 0 ? { ...said, detail: noResult } : said;
+    if (parts.some((part) => isBad(part))) {
+        return fromChecks(data, parts);
     }
 
     if (unknown.length > 0) {
-        return { detail: noResult, title: texts.cannotCheckAll, tone: "unknown" };
+        return { detail: texts.noResult(namesOf(unknown)), title: texts.cannotCheckAll, tone: "unknown" };
     }
 
     const work = data.posts.find((post) => post.kind === "planned" && isPlannedAt(post, now));
 
-    return work ? fromPlan(data, work, clock) : allGood(data, status, clock, now);
+    if (work) {
+        return fromPlan(data, work, clock);
+    }
+
+    // The checker can know of work before this page does.
+    const planned = inState(parts, "planned");
+
+    return planned.length > 0
+        ? { since: earliest(planned.map(({ since }) => since)), title: asSentence(texts.plannedNow(namesOf(planned))), tone: "planned" }
+        : { detail: historyOf(data, parts, clock, now), title: texts.works(data.name), tone: "works" };
 };
 
 export const say = (data: PageData, answer: Answer, clock: Clock, now: number): Said => {

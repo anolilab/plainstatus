@@ -6,8 +6,18 @@ export interface Io {
     wait: (ms: number) => Promise<void>;
 }
 
-/** `silent`: no answer came at all. Without a value the answer says nothing about the part. */
-type Answer = Reading | "silent" | undefined;
+/** `silent`: no answer came at all. `unclear`: one came, but says nothing about the part. `unasked`: we lack what we need to ask. */
+type Answer = Reading | "silent" | "unasked" | "unclear";
+
+/** Our mistake, or something else that says nothing about the part. The owner reads why in the Worker's log. */
+class CannotSay extends Error {
+    public readonly answer: "unasked" | "unclear";
+
+    public constructor(answer: "unasked" | "unclear", message: string) {
+        super(message);
+        this.answer = answer;
+    }
+}
 
 /** Bot protection can let the checks through by it. */
 export const USER_AGENT = "plainstatus";
@@ -55,22 +65,27 @@ export const createLimit = (): Limit => {
     };
 };
 
-/** What the configuration names and the Worker does not have. That is our mistake, so the part is unknown and not down. */
-const missingFrom = (env: Record<string, unknown>, check: Check): string[] => {
-    if (check.kind === "custom") {
-        return [];
-    }
+/** What the configuration or a check of its own names, and the Worker does not have, is our mistake: the part is then unknown and not down. */
+const strict = (env: Record<string, unknown>): Record<string, unknown> =>
+    new Proxy(env, {
+        get: (target, name) => {
+            if (typeof name === "string" && target[name] === undefined) {
+                throw new CannotSay("unasked", `the Worker has no ${name}`);
+            }
 
-    const secrets = Object.values(check.options.headers ?? {}).flatMap((value) => (typeof value === "string" ? [] : [value.secret]));
-
-    return [
-        ...secrets.filter((name) => typeof env[name] !== "string"),
-        ...(check.kind === "worker" && env[check.binding] === undefined ? [check.binding] : []),
-    ];
-};
+            return target[name as string];
+        },
+    });
 
 const headersOf = (headers: RequestOptions["headers"], env: Record<string, unknown>): Record<string, string> =>
     Object.fromEntries(Object.entries(headers ?? {}).map(([name, value]) => [name, typeof value === "string" ? value : String(env[value.secret])]));
+
+/** Where a redirect leads, without what may be secret in it. */
+const targetOf = (response: Response, from: string): string => {
+    const target = URL.parse(response.headers.get("location") ?? "", from);
+
+    return target ? target.origin + target.pathname : "nowhere";
+};
 
 const ask = async (send: Io["fetch"], url: string, options: RequestOptions, env: Record<string, unknown>, signal: AbortSignal): Promise<Answer> => {
     const response = await send(url, {
@@ -95,12 +110,17 @@ const ask = async (send: Io["fetch"], url: string, options: RequestOptions, env:
 
     await response.body?.cancel();
 
-    // A rate limit answered, not the part.
-    if (!isAccepted && response.status === 429) {
-        return undefined;
+    if (isAccepted) {
+        return "works";
     }
 
-    return isAccepted ? "works" : "down";
+    // Following it would ask more than a run may.
+    if (response.status >= 300 && response.status < 400) {
+        throw new CannotSay("unclear", `it redirects to ${targetOf(response, url)}. Write that address, or accept: [${String(response.status)}]`);
+    }
+
+    // A rate limit answered, not the part.
+    return response.status === 429 ? "unclear" : "down";
 };
 
 const tryOnce = async (check: Check, env: Record<string, unknown>, send: Io["fetch"], now: number, signal: AbortSignal): Promise<Answer> => {
@@ -129,13 +149,18 @@ const tryOnce = async (check: Check, env: Record<string, unknown>, send: Io["fet
 
 const reachesOutside = async (send: Io["fetch"], timeout: number): Promise<boolean> => {
     try {
-        await ask(send, OUTSIDE_URL, {}, {}, AbortSignal.timeout(timeout));
+        const response = await send(OUTSIDE_URL, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(timeout) });
+
+        await response.body?.cancel();
 
         return true;
     } catch {
         return false;
     }
 };
+
+/** A part that may be slower than the time it gets would be called down before it is called slow. */
+export const tooSlowFor = (parts: PartConfig[], timeout: number): PartConfig[] => parts.filter(({ slowAfter = SLOW_AFTER }) => slowAfter >= timeout);
 
 /** One reading per part. A part without one could not be checked, which is never "down". */
 export const readParts = async (
@@ -144,24 +169,23 @@ export const readParts = async (
     { fetch: send, wait }: Io,
     { limit, now, timeout }: { limit: Limit; now: number; timeout: number },
 ): Promise<Record<string, Reading | undefined>> => {
+    const strictEnv = strict(env);
     const once = async ({ check, id, slowAfter = SLOW_AFTER }: PartConfig): Promise<Answer> =>
         await limit(async () => {
-            const missing = missingFrom(env, check);
-
-            if (missing.length > 0) {
-                // eslint-disable-next-line no-console -- the Worker's log is where this is read.
-                console.error(`Part "${id}" cannot be checked: the Worker has no ${missing.join(", ")}`);
-
-                return undefined;
-            }
-
             const started = Date.now();
 
             try {
-                const answer = await tryOnce(check, env, send, now, AbortSignal.timeout(timeout));
+                const answer = await tryOnce(check, strictEnv, send, now, AbortSignal.timeout(timeout));
 
                 return answer === "works" && Date.now() - started > slowAfter ? "slow" : answer;
-            } catch {
+            } catch (error) {
+                if (error instanceof CannotSay) {
+                    // eslint-disable-next-line no-console -- the Worker's log is where this is read.
+                    console.error(`Part "${id}" cannot be checked: ${error.message}`);
+
+                    return error.answer;
+                }
+
                 return "silent";
             }
         });
@@ -182,16 +206,16 @@ export const readParts = async (
         );
     }
 
-    const overNetwork = answers.filter(({ part }) => part.check.kind === "http");
+    const overNetwork = answers.filter(({ answer, part }) => part.check.kind === "http" && answer !== "unasked");
     const isCutOff = overNetwork.length > 0 && overNetwork.every(({ answer }) => answer === "silent") && !(await reachesOutside(send, timeout));
 
     return Object.fromEntries(
         answers.map(({ answer, part }) => {
-            if (!hasFailed(answer)) {
-                return [part.id, answer as Reading | undefined];
+            if (answer === "unasked" || answer === "unclear" || (isCutOff && part.check.kind === "http")) {
+                return [part.id, undefined];
             }
 
-            return [part.id, isCutOff && part.check.kind === "http" ? undefined : (part.failsAs ?? "down")];
+            return [part.id, answer === "down" || answer === "silent" ? (part.failsAs ?? "down") : answer];
         }),
     );
 };

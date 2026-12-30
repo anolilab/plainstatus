@@ -12,14 +12,14 @@ const at = (minute: number): number => START + minute * MINUTE;
 const READINGS: Record<string, Reading | undefined> = { "-": undefined, d: "down", s: "slow", w: "works" };
 
 /** One letter a minute for each part: `w`orks, `s`low, `d`own, `-` for a minute the checker itself failed. Returns every state on the way. */
-const play = (rows: Record<string, string>, canPost = true, planned: Planned[] = []): PageState[] => {
+const play = (rows: Record<string, string>, canPost = true, planned: Planned[] = [], canTell = false): PageState[] => {
     const states: PageState[] = [];
     const length = Math.max(...Object.values(rows).map((row) => row.length));
 
     for (let minute = 0; minute < length; minute++) {
         const readings = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, READINGS[row[minute] ?? "-"]]));
 
-        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), { canPost, canTell: false, now: at(minute), planned, readings }));
+        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), { canPost, canTell, now: at(minute), planned, readings }));
     }
 
     return states;
@@ -72,7 +72,7 @@ describe("an incident", () => {
     it("ends with the last recovery, and stays only while its post is not finished", () => {
         const incidents = incidentsOf({ api: "wwwwwdddddddddddwww", site: "wwwddddwwwwwwwwwwww" });
 
-        expect(incidents.at(-1)).toMatchObject({ endedAt: at(16), post: "wanted" });
+        expect(incidents.at(-1)).toMatchObject({ endedAt: at(16), post: { state: "wanted" } });
         expect(play({ site: "wwwdddwww" }).at(-1)?.incidents).toEqual([]);
     });
 
@@ -82,7 +82,28 @@ describe("an incident", () => {
         ["ten slow minutes", "wwwssssssssss", true, undefined],
         ["ten without a credential", "wwwdddddddddd", false, "none"],
     ])("after %s", (_name, site, canPost, post) => {
-        expect(incidentsOf({ site }, canPost).at(-1)?.post).toBe(post);
+        expect(incidentsOf({ site }, canPost).at(-1)?.post.state).toBe(post);
+    });
+
+    it("is not over while a part of it answers, but late", () => {
+        expect(play({ site: "wwwdddsss" }).at(-1)?.incidents).toMatchObject([{ endedAt: null }]);
+        expect(play({ site: "wwwdddsss" }, true, [], true).at(-1)?.incidents).toMatchObject([{ endedAt: null }]);
+        expect(play({ site: "wwwdddssswww" }, true, [], true).at(-1)?.incidents).toMatchObject([{ endedAt: at(9) }]);
+    });
+
+    it("ends when its part leaves the configuration, and not at its start", () => {
+        const before = play({ api: "wwwwww", site: "wwwddd" }, true, [], true).at(-1) ?? EMPTY_STATE;
+        const after = nextState(before, ["api"], { canPost: true, canTell: true, now: at(6), planned: [], readings: { api: "works" } });
+
+        expect(after.incidents).toMatchObject([{ endedAt: at(6), startedAt: at(3) }]);
+    });
+
+    it("waits for no message once the webhook is gone", () => {
+        const before = play({ site: "wwwddd" }, false, [], true).at(-1) ?? EMPTY_STATE;
+        const without = nextState(before, ["site"], { canPost: false, canTell: false, now: at(6), planned: [], readings: { site: "down" } });
+
+        expect(before.incidents).toMatchObject([{ message: "wanted" }]);
+        expect(without.incidents).toMatchObject([{ message: "none" }]);
     });
 });
 

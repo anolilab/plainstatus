@@ -1,27 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import type { PageConfig } from "./config.ts";
-import { http } from "./config.ts";
+import { buildSite } from "./build.ts";
+import { http, resolvePage } from "./config.ts";
 import { feedOf } from "./feed.ts";
+import type { CommentAnswer, IssueAnswer } from "./github.ts";
 import { readIssues } from "./github.ts";
-import type { CommentAnswer, IssueAnswer } from "./issues.ts";
 import { plannedFrom, postsFrom, readTime } from "./issues.ts";
 
-const page: PageConfig = {
-    authors: ["Owner"],
+const page = resolvePage({
+    checker: "https://checker.example",
     id: "example",
     name: "Example",
     parts: [
         { check: http("https://example.com"), id: "site", name: "Website" },
         { check: http("https://example.com"), group: "Documents", id: "files", name: "Reading files" },
+        { check: http("https://example.com"), id: "media", name: "Pictures, PDF and tables" },
     ],
-    repository: "example/status",
+    posts: { authors: ["Owner"], repository: "example/status" },
     timeZone: "Europe/Berlin",
     url: "https://status.example.com",
-};
+});
 const owner = { login: "owner", type: "User" };
 const issue = (over: Partial<IssueAnswer> = {}): IssueAnswer => {
-    return { body: "It is slow.", closed_at: null, created_at: "2026-12-30T10:00:00Z", number: 1, title: "Slow", user: owner, ...over };
+    return { body: "It is slow.", closed_at: null, created_at: "2026-12-30T10:00:00Z", number: 1, state: "open", title: "Slow", user: owner, ...over };
 };
 const comment = (over: Partial<CommentAnswer> = {}): CommentAnswer => {
     return {
@@ -32,8 +33,9 @@ const comment = (over: Partial<CommentAnswer> = {}): CommentAnswer => {
         ...over,
     };
 };
-const planned = (starts: string, ends: string, over: Partial<IssueAnswer> = {}): IssueAnswer =>
-    issue({ body: `### Starts\n\n${starts}\n\n### Ends\n\n${ends}\n\n### Parts\n\nReading files\n\n### What happens\n\nNo files.`, title: "Move", ...over });
+const planned = (starts: string, ends: string, over: Partial<IssueAnswer> = {}, parts = "Reading files"): IssueAnswer =>
+    issue({ body: `### Starts\n\n${starts}\n\n### Ends\n\n${ends}\n\n### Parts\n\n${parts}\n\n### What happens\n\nNo files.`, title: "Move", ...over });
+const app = { login: "app[bot]", type: "Bot" };
 const only = (entry: IssueAnswer, comments: CommentAnswer[] = []) => postsFrom(page, [entry], comments).posts[0];
 const NOW = Date.UTC(2026, 11, 30, 12);
 
@@ -75,6 +77,27 @@ describe("a post", () => {
         });
     });
 
+    it("of the checker stays on the page when the owner rewrites all of it", () => {
+        expect(only(issue({ body: "We found it.", labels: [{ name: "plainstatus" }], user: app }))).toMatchObject({
+            endsAt: null,
+            parts: [],
+            startsAt: "2026-12-30T10:00:00.000Z",
+        });
+    });
+
+    it("of the checker is open again when somebody opens its issue again", () => {
+        const body = "<!-- plainstatus:1798588800000 files -->\n\n<!-- plainstatus-end:1798589880000 -->";
+
+        expect(only(issue({ body, user: app }))?.endsAt).toBeNull();
+    });
+
+    it("of a person takes nothing from a copied marker", () => {
+        expect(only(issue({ body: "<!-- plainstatus:1798588800000 files -->\n\nIt is slow." }))).toMatchObject({
+            parts: [],
+            startsAt: "2026-12-30T10:00:00.000Z",
+        });
+    });
+
     it("about planned work has the times on the page's clocks", () => {
         expect(only(planned("2027-01-03 06:00", "2027-01-03 07:30"))).toMatchObject({
             endsAt: "2027-01-03T06:30:00.000Z",
@@ -89,6 +112,18 @@ describe("a post", () => {
         expect(only(issue({ body: "### Parts\n\ndocuments" }))?.parts).toEqual(["files"]);
     });
 
+    it("finds a name that holds a comma, alone and in a list", () => {
+        expect(only(issue({ body: "### Parts\n\nPictures, PDF and tables" }))?.parts).toEqual(["media"]);
+        expect(only(issue({ body: "### Parts\n\n- [x] Pictures, PDF and tables\n- [x] Website\n- [ ] Reading files" }))?.parts).toEqual(["site", "media"]);
+    });
+
+    it("about a problem appears although a part in it is misspelt, and says so", () => {
+        const { mistakes, posts } = postsFrom(page, [issue({ body: "### Parts\n\nWebiste, Reading files" })], []);
+
+        expect(posts).toMatchObject([{ parts: ["files"] }]);
+        expect(mistakes).toEqual(['#1 "Slow" is on the page, but no part is called "Webiste".']);
+    });
+
     it("about planned work without an end lasts until it is closed", () => {
         expect(only(planned("2026-12-30 11:00", "_No response_"))?.endsAt).toBeNull();
         expect(only(planned("2026-12-30 11:00", "_No response_", { closed_at: "2026-12-30T11:00:00Z" }))?.endsAt).toBe("2026-12-30T11:00:00.000Z");
@@ -96,11 +131,16 @@ describe("a post", () => {
         expect(only(planned("2026-12-30 11:00", "2026-12-30 14:00", { closed_at: "2026-12-31T11:00:00Z" }))?.endsAt).toBe("2026-12-30T13:00:00.000Z");
     });
 
-    it("with a time nobody can read is named, and the others appear", () => {
-        const { mistakes, posts } = postsFrom(page, [planned("tomorrow", "", { number: 7 }), issue()], []);
+    // Without any part it would silence all of them.
+    it.each([
+        ["a time nobody can read", planned("tomorrow", ""), "write its times like 2027-01-03 06:00"],
+        ["an end before its start", planned("2027-01-03 06:00", "2027-01-02 07:00"), "it ends before it starts"],
+        ["a misspelt part", planned("2027-01-03 06:00", "2027-01-03 07:00", {}, "Webiste"), 'no part is called "Webiste"'],
+    ])("about planned work with %s is left out and named, and the others appear", (_name, entry, mistake) => {
+        const { mistakes, posts } = postsFrom(page, [entry, issue({ number: 2 })], []);
 
-        expect(mistakes).toEqual(['#7 "Move" is not on the page: write its times like 2027-01-03 06:00.']);
-        expect(posts).toHaveLength(1);
+        expect(mistakes).toEqual([`#1 "Move" is not on the page: ${mistake}.`]);
+        expect(posts.map(({ number }) => number)).toEqual([2]);
     });
 });
 
@@ -112,6 +152,12 @@ describe("times", () => {
         ["2027-10-31 04:00", "2027-10-31T03:00:00.000Z"],
         ["2027-01-03T06:00:00+01:00", "2027-01-03T05:00:00.000Z"],
         ["2027-02-30 06:00", undefined],
+        ["2027-13-03 06:00", undefined],
+        ["2027-00-05 06:00", undefined],
+        ["2027-13-01T06:00Z", undefined],
+        ["2027-01-03T25:00Z", undefined],
+        ["2027-01-03T06:00+25:00", undefined],
+        ["2027-02-30T06:00Z", undefined],
         ["2027-01-03 25:00", undefined],
         ["", undefined],
     ])("reads %s", (text, time) => {
@@ -138,7 +184,7 @@ describe("what the checker is told", () => {
 });
 
 describe("the feed", () => {
-    it("escapes what a post says and leaves the future out of its dates", () => {
+    it("escapes what a post says, says when it is, and leaves the future out of its dates", () => {
         const { posts } = postsFrom(
             page,
             [issue({ body: "a < b & c", title: "<script>" }), planned("2027-01-03 06:00", "2027-01-03 07:00", { number: 2 })],
@@ -149,7 +195,27 @@ describe("the feed", () => {
         expect(feed).toContain("<title>&lt;script&gt;</title>");
         expect(feed).toContain("a &lt; b &amp; c");
         expect(feed).toContain("<id>https://status.example.com/archive.html#post-1</id>");
-        expect(feed).not.toContain("2027");
+        expect(feed).toContain("3 January 2027 at 06:00 CET to 3 January 2027 at 07:00 CET.\n\nNo files.");
+        expect(feed).toContain("30 December 2026 at 11:00 CET, still open.");
+        expect(feed).not.toContain("<updated>2027");
+    });
+
+    it("tells that a problem is over, and that work was called off", () => {
+        const closed = { closed_at: "2026-12-30T10:18:00Z" };
+        const { posts } = postsFrom(page, [issue(closed), planned("2027-01-03 06:00", "2027-01-03 07:00", { ...closed, number: 2 })], []);
+
+        expect(feedOf(page, posts, NOW)).toContain("30 December 2026 at 11:00 CET, 18\u{A0}minutes.");
+        expect(feedOf(page, posts, NOW)).toContain("3 January 2027 at 06:00 CET, called off.");
+    });
+});
+
+describe("the logo", () => {
+    const build = (logo: string) => () => buildSite({ ...page, answer: "" }, { comments: [], issues: [] }, { logo, now: NOW, render: () => "" });
+
+    it("may have styles or the colour of the text, not both: the page would refuse the styles", () => {
+        expect(build('<svg><path fill="currentColor" style="stroke:red"/></svg>')).toThrow("both currentColor and styles");
+        expect(build("<svg><style>.a{fill:red}</style></svg>")).not.toThrow();
+        expect(build('<svg><path fill="currentColor"/></svg>')).not.toThrow();
     });
 });
 

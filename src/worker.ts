@@ -1,7 +1,9 @@
 /** The checker: a Worker on a schedule of one minute, for one page or several. */
 import type { Io, Limit } from "./checks.ts";
-import { createLimit, readParts, timeoutFor, USER_AGENT } from "./checks.ts";
-import type { PageConfig } from "./config.ts";
+import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT } from "./checks.ts";
+import type { PageConfig, ResolvedPage } from "./config.ts";
+import { resolvePage } from "./config.ts";
+import { MINUTE } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
@@ -13,19 +15,23 @@ export interface CheckerEnv extends Record<string, unknown> {
     DB: D1Database;
 }
 
-/**
- * Cloudflare's free plan gives a run 50 calls to the outside: two tries a part, one look elsewhere, one at what is planned, one message and
- * four calls to GitHub a page.
- */
-const CALLS = 50;
+/** What Cloudflare's free plan gives a run. */
+export const CALLS = 50;
+/** Calls to the outside at most, for one part and for one page. A new kind of call belongs in here. */
+const A_PART = { retry: 1, try: 1 };
+const A_PAGE = { github: 4, message: 1, outside: 1, planned: 1 };
+
+const sum = (calls: Record<string, number>): number => Object.values(calls).reduce((all, count) => all + count, 0);
+
+export const callsFor = (parts: number, pages: number): number => parts * sum(A_PART) + pages * sum(A_PAGE);
 
 /** What the page says is planned. When it cannot be read, what was known before stays: work does not turn into an outage because the page is slow. */
-const askPlanned = async (page: PageConfig, known: Planned[], io: Io, now: number, timeout: number): Promise<Planned[]> => {
-    if (page.repository === undefined) {
+const askPlanned = async (page: ResolvedPage, known: Planned[], io: Io, now: number, timeout: number): Promise<Planned[]> => {
+    if (page.posts === undefined) {
         return [];
     }
 
-    const url = new URL("planned.json", page.url.endsWith("/") ? page.url : `${page.url}/`);
+    const url = new URL("planned.json", page.url);
 
     url.searchParams.set("plainstatus", String(now));
 
@@ -63,9 +69,16 @@ const save = async (db: D1Database, page: string, minute: number, state: PageSta
     return meta.changes > 0;
 };
 
+/** Every cause in one line, as the log shows the message of an error and not what is inside of it. */
+const reasonsOf = (results: PromiseSettledResult<unknown>[]): string =>
+    results
+        .flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []))
+        .map((reason) => (reason instanceof Error ? reason.message : String(reason)))
+        .join("; ");
+
 /** One minute of one page: check, apply the rules, keep the result, then bring the posts up to date. */
-export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: Io, limits: { limit: Limit; timeout: number }): Promise<void> => {
-    const minute = Math.floor(now / 60_000);
+export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io: Io, limits: { limit: Limit; timeout: number }): Promise<void> => {
+    const minute = Math.floor(now / MINUTE);
     // Takes the minute and reads the state in one step. No row: this minute was delivered twice.
     const row = await withTable(
         env.DB,
@@ -82,7 +95,7 @@ export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: I
         return;
     }
 
-    const app = appOf(env, page.repository);
+    const app = appOf(env, page.posts?.repository);
     const before = { ...EMPTY_STATE, ...(JSON.parse(row.state) as Partial<PageState>) };
     const [planned, readings] = await Promise.all([
         limits.limit(async () => await askPlanned(page, before.planned, io, now, limits.timeout)),
@@ -104,22 +117,13 @@ export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: I
 
         await save(env.DB, page.id, minute, { ...state, incidents });
     };
-    const errors: unknown[] = [];
+    const message = await Promise.allSettled([sendMessage(page, env, incidents, io.fetch, keep)]);
+    // After it, as both write the same row. A chat that does not answer must not keep the post back.
+    const post = await Promise.allSettled([app && updatePosts(app, page, incidents, io.fetch, keep)]);
+    const reasons = reasonsOf([...message, ...post]);
 
-    // One after the other, as both write the same row. A chat that does not answer must not keep the post back.
-    for (const inform of [
-        async () => await sendMessage(page, env, incidents, io.fetch, keep),
-        async () => await (app && updatePosts(app, page, incidents, io.fetch, keep)),
-    ]) {
-        try {
-            await inform();
-        } catch (error) {
-            errors.push(error);
-        }
-    }
-
-    if (errors.length > 0) {
-        throw errors.length === 1 ? errors[0] : new AggregateError(errors, "Neither the message nor the post went out");
+    if (reasons) {
+        throw new Error(reasons);
     }
 };
 
@@ -139,11 +143,20 @@ const io: Io = {
 };
 
 /** The Worker's default export. */
-export const createChecker = (pages: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
-    const parts = pages.flatMap((page) => page.parts).length;
+export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
+    const pages = configs.map((config) => resolvePage(config));
+    const parts = pages.flatMap((page) => page.parts);
+    const timeout = timeoutFor(parts.length);
+    const [tooSlow] = tooSlowFor(parts, timeout);
 
-    if (parts * 2 + pages.length * 7 > CALLS) {
-        throw new Error(`${String(parts)} parts on ${String(pages.length)} pages are too many for one checker. Deploy a second one.`);
+    if (callsFor(parts.length, pages.length) > CALLS) {
+        throw new Error(`${String(parts.length)} parts on ${String(pages.length)} pages are too many for one checker. Deploy a second one.`);
+    }
+
+    if (tooSlow) {
+        throw new Error(
+            `${String(parts.length)} parts leave each ${String(timeout)} milliseconds to answer. Give "${tooSlow.id}" a smaller slowAfter, or deploy a second checker.`,
+        );
     }
 
     if (new Set(pages.map(({ id }) => id)).size < pages.length) {
@@ -173,12 +186,11 @@ export const createChecker = (pages: PageConfig[]): Required<Pick<ExportedHandle
         },
 
         async scheduled({ scheduledTime }, env) {
-            const limits = { limit: createLimit(), timeout: timeoutFor(parts) };
-            const results = await Promise.allSettled(pages.map(async (page) => await tick(page, env, scheduledTime, io, limits)));
-            const errors = results.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
+            const limits = { limit: createLimit(), timeout };
+            const reasons = reasonsOf(await Promise.allSettled(pages.map(async (page) => await tick(page, env, scheduledTime, io, limits))));
 
-            if (errors.length > 0) {
-                throw new AggregateError(errors, "A page could not be checked or posted");
+            if (reasons) {
+                throw new Error(reasons);
             }
         },
     };

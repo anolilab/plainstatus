@@ -2,11 +2,11 @@ import { renderToString } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 
 import type { PageData, Post } from "../src/page.ts";
-import type { PublicStatus } from "../src/rules.ts";
+import type { Day, PublicState, PublicStatus } from "../src/rules.ts";
 import { createClock } from "./clock.ts";
 import { Prose } from "./prose.tsx";
 import type { Answer } from "./say.ts";
-import { freshen, say } from "./say.ts";
+import { freshen, isOutdated, say } from "./say.ts";
 import { render } from "./server.tsx";
 
 const MARKUP = /<(?:img|script|a) /u;
@@ -41,14 +41,21 @@ const post = (over: Partial<Post> = {}): Post => {
     };
 };
 
-type State = PublicStatus["parts"][number]["state"];
-
-const status = (...states: State[]): PublicStatus => {
+const status = (...states: PublicState[]): PublicStatus => {
     return {
         checkedAt: "2026-12-30T11:59:00Z",
         parts: data.parts.map(({ id, name }, index) => {
             return { days: [{ checked: 1, day: "2026-12-25", down: 0, slow: 0 }], id, name, since: "2026-12-30T11:10:00Z", state: states[index] ?? "works" };
         }),
+    };
+};
+/** One day of the first part, and the rest good. */
+const withDay = (over: Partial<Day>): PublicStatus => {
+    const { checkedAt, parts } = status();
+
+    return {
+        checkedAt,
+        parts: parts.map((part, index) => (index === 0 ? { ...part, days: [{ checked: 1440, day: "2026-12-25", down: 0, slow: 0, ...over }] } : part)),
     };
 };
 const sentence = (answer: Answer, posts: Post[] = []) => say({ ...data, posts }, answer, clock, NOW);
@@ -78,7 +85,18 @@ describe("the big sentence", () => {
         expect(sentence(status("down"), [post({ parts: ["files"] })]).detail).toBe("Written at 11:30. Down: Website.");
         expect(sentence(status("down", "slow"), [post()]).detail).toBe("Written at 11:30. Down: Website. Slow: Files.");
         expect(sentence(status("down", "unknown")).detail).toBe("No result for: Files.");
-        expect(sentence(status("down", "unknown"), [post()]).detail).toBe("Written at 11:30.");
+        expect(sentence(status("down", "unknown"), [post()]).detail).toBe("Written at 11:30. No result for: Files.");
+        expect(sentence(status("down", "slow", "unknown")).detail).toBe("Slow: Files. No result for: Search.");
+        expect(sentence(status("down", "planned")).detail).toBe("Planned work: Files.");
+        expect(sentence(status("planned"), [post()]).detail).toBe("Written at 11:30. Planned work: Website.");
+    });
+
+    it("does not count a part as working that the checker does not know yet", () => {
+        const { checkedAt, parts } = status();
+        const answer = { checkedAt, parts: parts.slice(0, 2) };
+
+        expect(sentence(answer)).toMatchObject({ detail: "No result for: Search.", title: "We cannot check every part right now." });
+        expect(sentence({ checkedAt, parts: status("down").parts.slice(0, 2) }).detail).toBe("No result for: Search.");
     });
 
     it("lets a person's words lead, and adds what the checks find", () => {
@@ -95,6 +113,10 @@ describe("the big sentence", () => {
         expect(sentence(status(), [post({ ...work, startsAt: "2026-12-30T12:30:00Z" })]).title).toBe("Example works.");
     });
 
+    it("names work that only the checker knows of yet", () => {
+        expect(sentence(status("planned"))).toMatchObject({ title: "Planned work: Website.", tone: "planned" });
+    });
+
     it("names the group of a part", () => {
         const parts = data.parts.map((part) => (part.id === "files" ? { ...part, group: "Documents" } : part));
 
@@ -105,6 +127,35 @@ describe("the big sentence", () => {
         expect(sentence(status()).detail).toBe("No problem since we started to check on 25 December.");
         expect(sentence(status(), [post({ endsAt: "2026-12-30T11:18:00Z" })]).detail).toBe("Last problem: 30 December, 18\u{A0}minutes.");
     });
+
+    it("knows of a problem that was too short for a post", () => {
+        const old = post({ endsAt: "2026-12-20T11:18:00Z", startsAt: "2026-12-20T11:00:00Z" });
+
+        expect(sentence(withDay({ down: 4 })).detail).toBe("Last problem: 25 December, 4\u{A0}minutes.");
+        expect(sentence(withDay({ slow: 4 }), [old]).detail).toBe("Last problem: 25 December, 4\u{A0}minutes.");
+        expect(sentence(withDay({ day: "2026-12-20", down: 18 }), [old]).detail).toBe("Last problem: 20 December, 18\u{A0}minutes.");
+    });
+
+    it("does not call the oldest day it keeps the first one it checked", () => {
+        expect(sentence(withDay({ day: "2026-10-02" })).detail).toBe("No problem in the last 90 days.");
+        expect(say({ ...data, hasArchive: true }, status(), clock, NOW).detail).toBe("No problem in the last 90 days.");
+    });
+});
+
+describe("the visitor's clock", () => {
+    it("calls a day of the checker by its name everywhere", () => {
+        for (const zone of ["Pacific/Auckland", "Pacific/Honolulu", "UTC"]) {
+            expect(createClock("en", zone, NOW).date("2026-12-30")).toBe("30 December");
+        }
+
+        expect(createClock("en", "UTC", NOW).date("2025-12-30")).toBe("30 December 2025");
+    });
+
+    it("names the zone as it is called at that time", () => {
+        const berlin = createClock("en", "Europe/Berlin", NOW);
+
+        expect([berlin.zone("2026-12-30T12:00:00Z"), berlin.zone("2027-04-03T04:00:00Z")]).toEqual(["CET", "CEST"]);
+    });
 });
 
 describe("an old answer", () => {
@@ -114,6 +165,16 @@ describe("an old answer", () => {
         expect(freshen(answer, NOW + 9 * 60_000)).toBe(answer);
         expect(freshen(answer, NOW + 10 * 60_000)).toBe("silent");
         expect(freshen({ ...answer, checkedAt: null }, NOW)).toBe("silent");
+    });
+
+    it("that was good when it came says nothing about the checker", () => {
+        const later = NOW + 20 * 60_000;
+
+        expect(isOutdated(status(), NOW, later)).toBe(true);
+        expect(isOutdated(status(), NOW, NOW + 60_000)).toBe(false);
+        // The checker had not checked for long when it said so.
+        expect(isOutdated({ ...status(), checkedAt: "2026-12-30T11:00:00Z" }, NOW, later)).toBe(false);
+        expect(isOutdated("offline", NOW, later)).toBe(false);
     });
 });
 
@@ -135,12 +196,25 @@ describe("the text of a post", () => {
 
 describe("the built page", () => {
     it("holds the posts before any script runs, and no way out of its data", () => {
-        const html = render({ ...data, posts: [post({ title: "</script><script>alert(1)</script>" })] }, NOW);
+        const html = render({ builtAt: NOW, data: { ...data, posts: [post({ title: "</script><script>alert(1)</script>" })] } });
 
         expect(html).toContain("We found it.");
         expect(html.match(/<script/gu)).toHaveLength(2);
         expect(html).toContain("plainstatus</a>");
-        expect(render({ ...data, hasCredit: false }, NOW)).not.toContain("plainstatus</a>");
-        expect(html).toContain("connect-src https://checker.example;");
+        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } })).not.toContain("plainstatus</a>");
+        expect(html).toContain("connect-src 'self' https://checker.example;");
+    });
+
+    it("shows a logo with styles of its own as a picture, as the page allows none", () => {
+        const withLogo = (logo: string): string => render({ builtAt: NOW, data: { ...data, logo } });
+
+        expect(withLogo("<svg><style>.a{fill:red}</style></svg>")).toContain('<img alt class="h-4 w-auto" src="data:image/svg+xml,%3Csvg');
+        expect(withLogo('<svg><path fill="currentColor"/></svg>')).toContain('<svg><path fill="currentColor"/></svg></span>');
+    });
+
+    it("says that work was called off, and not how long it took", () => {
+        const work = post({ endsAt: "2026-12-30T10:00:00Z", kind: "planned", startsAt: "2027-01-03T06:00:00Z", title: "Move" });
+
+        expect(render({ builtAt: NOW, data: { ...data, posts: [work] } })).toContain("3 January 2027</time>, called off");
     });
 });

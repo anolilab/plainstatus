@@ -12,7 +12,7 @@ export interface Secret {
 }
 
 export interface RequestOptions {
-    /** Status codes that count as an answer. Default: 200. */
+    /** Status codes that count as an answer. Default: 200. A redirect is not followed: write the address it leads to. */
     accept?: number[];
     body?: string;
     headers?: Record<string, Secret | string>;
@@ -45,17 +45,25 @@ export interface PartConfig {
     slowAfter?: number;
 }
 
+export const WEBHOOK_FORMATS = ["discord", "json", "slack", "text"] as const;
+
 /** One message when something goes down, after three failed minutes, and one when it is over. */
 export interface Webhook {
     /** What the other side reads. "text" is the bare message, "json" has every detail. */
-    format: "discord" | "json" | "slack" | "text";
+    format: (typeof WEBHOOK_FORMATS)[number];
     /** The address is a secret: whoever knows it can write there. */
     url: Secret;
 }
 
-export interface PageConfig {
+/** Where the posts come from. */
+export interface PostsConfig {
     /** The GitHub accounts whose issues and comments are published. Anyone can write in a public repository, so nobody else's are. */
-    authors?: string[];
+    authors: [string, ...string[]];
+    /** `owner/name` of the repository whose issues are the posts. */
+    repository: string;
+}
+
+export interface PageConfig {
     /** Where the checker runs, such as `https://example-status.you.workers.dev`. The page needs it, the checker does not. */
     checker?: string;
     /** An address or `mailto:` for people for whom something does not work although the page says it does. */
@@ -73,8 +81,8 @@ export interface PageConfig {
     /** What the page is about: the name of your product. */
     name: string;
     parts: PartConfig[];
-    /** `owner/name` of the repository whose issues are the posts. Without it, or without the GitHub App, nothing is posted. */
-    repository?: string;
+    /** Without it the checker checks and posts nothing. The page needs it. */
+    posts?: PostsConfig;
     /** The clocks that planned work is written for, such as "Europe/Berlin". Visitors see their own. Default: "UTC". */
     timeZone?: string;
     /** The address of the page. Only it may read the checker's answer in a browser. */
@@ -93,9 +101,13 @@ export const worker = (binding: string, path: string, options: RequestOptions = 
     return { binding, kind: "worker", options, path };
 };
 
-/** Anything else a Worker can ask: a database, an index, a queue. An error counts as a failed check. */
-export const custom = (run: Extract<Check, { kind: "custom" }>["run"]): Check => {
-    return { kind: "custom", run };
+/**
+ * Anything else a Worker can ask: a database, an index, a queue. An error counts as a failed check, but a binding the Worker does not have is our
+ * mistake, and the part is unknown. Say what is bound for the types: `custom<{ DB: D1Database }>(async (env) => …)`.
+ */
+export const custom = <Env extends object = Record<string, unknown>>(run: (env: Env, signal: AbortSignal) => Promise<Reading>): Check => {
+    // What is bound is written in `wrangler.jsonc`, which nothing here can read. `checks.ts` finds out when it is missing.
+    return { kind: "custom", run: run as Extract<Check, { kind: "custom" }>["run"] };
 };
 
 export const secret = (name: string): Secret => {
@@ -131,7 +143,20 @@ const isTimeZone = (value: string): boolean => {
     }
 };
 
-const problemsOf = ({ authors = [], checker, contact, home, id, language = "en", parts, repository, timeZone = "UTC", url }: PageConfig): string[] => {
+const problemsOfWebhook = ({ format, url }: Webhook): string[] => [
+    ...(WEBHOOK_FORMATS.includes(format) ? [] : [`the webhook's format "${format}" is none of ${WEBHOOK_FORMATS.join(", ")}`]),
+    // Without types, as nothing checks them on the way to Cloudflare. The value is not repeated.
+    ...(typeof (url as Partial<Secret> | undefined)?.secret === "string"
+        ? []
+        : ['the webhook\'s address is a secret. Write secret("NAME") and store it as a Worker secret']),
+];
+
+const problemsOfPosts = ({ authors, repository }: PostsConfig): string[] => [
+    ...(REPOSITORY.test(repository) ? [] : [`the repository "${repository}" is not written as owner/name`]),
+    ...((authors as string[] | undefined)?.length ? [] : ["its posts have no authors, so none would be published"]),
+];
+
+const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts, timeZone = "UTC", url, webhook }: PageConfig): string[] => {
     const ids = parts.map((part) => part.id);
     const twice = new Set(ids.filter((entry, index) => ids.indexOf(entry) !== index));
 
@@ -141,10 +166,10 @@ const problemsOf = ({ authors = [], checker, contact, home, id, language = "en",
         ...(contact === undefined || isWebAddress(contact) || contact.startsWith("mailto:")
             ? []
             : [`the contact "${contact}" is neither a web address nor mailto:`]),
-        ...(repository !== undefined && authors.length === 0 ? ["it has a repository but no authors, so no post would be published"] : []),
         ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}"`]),
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
-        ...(repository === undefined || REPOSITORY.test(repository) ? [] : [`the repository "${repository}" is not written as owner/name`]),
+        ...(posts ? problemsOfPosts(posts) : []),
+        ...(webhook ? problemsOfWebhook(webhook) : []),
         ...(parts.length === 0 ? ["it has no parts"] : []),
         ...[...twice].map((entry) => `two parts have the id "${entry}"`),
         ...parts.flatMap((part) => problemsOfCheck(part.check).map((problem) => `part "${part.id}": ${problem}`)),
@@ -160,4 +185,23 @@ export const definePage = (page: PageConfig): PageConfig => {
     }
 
     return page;
+};
+
+/** The configuration with everything filled in that may be left out. */
+export interface ResolvedPage extends PageConfig {
+    /** Where the checker answers for this page. */
+    answer?: string;
+    language: Language;
+    timeZone: string;
+    /** With a slash at its end. */
+    url: string;
+}
+
+const withSlash = (address: string): string => (address.endsWith("/") ? address : `${address}/`);
+
+/** The one place where defaults are filled in. It checks as well, for a configuration that was written without `definePage`. */
+export const resolvePage = (page: PageConfig): ResolvedPage => {
+    const { checker, id, language = "en", timeZone = "UTC", url } = definePage(page);
+
+    return { ...page, answer: checker && new URL(`${id}.json`, withSlash(checker)).href, language, timeZone, url: withSlash(url) };
 };

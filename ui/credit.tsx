@@ -1,10 +1,9 @@
-import type { PageData } from "../src/page.ts";
-import { TEXTS } from "../src/texts.ts";
+import { useShow } from "./show.ts";
 
 /** Who made the page. `credit: false` in the configuration takes it away. */
-export const Credit = ({ language }: Pick<PageData, "language">) => (
+export const Credit = () => (
     <p class="flex items-center justify-center gap-2 border-t border-line py-[18px] text-sm text-quiet">
-        {TEXTS[language].poweredBy}
+        {useShow().texts.poweredBy}
         <a class="inline-flex min-h-6 items-center gap-1.5 font-medium text-ink no-underline hover:underline" href="https://github.com/anolilab/plainstatus">
             {/* The mark of Anolilab, as on anolilab.com. */}
             <svg aria-label="Anolilab" class="size-4 flex-none fill-current" role="img" viewBox="0 0 99 99">

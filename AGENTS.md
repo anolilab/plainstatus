@@ -2,14 +2,16 @@
 
 A status page that does not guess. `src/config.ts` is what a user writes, `src/rules.ts` decides, `src/checks.ts` asks, `src/posts.ts` writes issues,
 `src/worker.ts` runs one minute. `src/issues.ts` turns issues into posts, `src/build.ts` and `src/cli.ts` write the page's files, and `ui/` is the
-page: Preact, Tailwind, `say.ts` for the big sentence.
+page: Preact, Tailwind, `say.ts` for the big sentence. `src/github.ts` is the one GitHub client, `src/marker.ts` the one format of the hidden lines in a
+post, `src/limits.ts` holds what checker and page must agree on, and `resolvePage` is the one place for defaults.
 
 ## INVARIANTS
 
-- **Never "down" when we do not know.** No result means no reading: nothing outside could be reached, a rate limit answered, a secret or binding is missing.
+- **Never "down" when we do not know.** No result means no reading: nothing outside could be reached, a rate limit answered, a secret or binding is missing, or it redirects.
 - **`rules.ts` is pure**: no clock, no network, no database. A new rule gets a row in its test table.
 - **`/<page>.json` is public**: state words, times and minutes. Never an address, a status code or an error text. The same for posts.
 - **The configuration never leaves the Worker**, and names secrets instead of holding them.
+- **"Works again" means works**: a part that answers, but late, keeps its post open. A part that left the configuration did not recover.
 - **It closes only a post whose number it stored.** Before it opens one it looks for its own marker, written by a bot: GitHub's answer can get lost, and
   anyone can write an issue.
 - **A run keeps its result within its minute**: five requests at a time, 22 seconds for all first tries and again for the second. A minute delivered twice
@@ -17,22 +19,28 @@ page: Preact, Tailwind, `say.ts` for the big sentence.
 - **One row per page.** The free plan allows 100,000 written rows and 5 million read rows a day, and any visitor can ask for the JSON.
 - **Only the named `authors` and the checker's own bot posts are published.** The repository is public. A post's text never becomes markup: `prose.tsx` knows
   links, bold and code, and nothing else.
-- **The page asks one address, the checker's, and says so in its content policy.** Never GitHub: that allows 60 calls an hour for a whole office.
-- **An old "works" is never shown.** After ten minutes without a check the page says that it cannot check. "All else works" is said only when it is true.
+- **Planned work is never guessed.** It silences the checks, so a time or a part nobody can read keeps it off the page, with a mistake that names it.
+- **The page asks the checker and its own address, and says so in its content policy.** Never GitHub: that allows 60 calls an hour for a whole office.
+- **An old "works" is never shown.** After ten minutes without a check the page says that it cannot check, also in the tab's title while it is hidden. An
+  answer that got old here is asked for again first, and says nothing about the checker. "All else works" is said only when it is true (`joinParts`).
 - **The first render in the browser equals the built HTML** (`builtAt`, the page's zone). The visitor's clock comes after.
 - **Only the big sentence is read out when it changes** (`aria-live`). Minutes count beside it, and would be read each time.
 - **A day with a problem is a button**, every other day answers to a pointer only: 90 stops a part would lock the keyboard in.
 - **Nothing moves while someone reads.** The first answer decides whether a group starts open, after that only the visitor does. The bars of every row have
   the same width, so a day stands at the same place in each.
 - **File names without a hash**: a page that a browser kept must still find its style.
-- **At most 50 calls to the outside a run** (`CALLS`): a new kind of call changes that sum.
+- **At most 50 calls to the outside a run** (`CALLS`): a new kind of call belongs in `A_PART` or `A_PAGE`. More parts mean less time for each, so a part
+  must count as slow before its time is up.
 - **The checker makes its own table**, and wrangler its own database. A new user must not have to.
+- **`setup` can be run again at any time** (`src/setup.ts`): each step looks first whether it is done. It commits the files it knows, by name, and never
+  `--all`: the repository is public, and a folder can hold a key. It asks before it pushes a commit that is not its own. Secrets are handed over as input,
+  never as an argument. `src/terminal.ts` holds everything it does to the computer.
 - **`template/` is what `init` writes**, and `pnpm example` uses it, so it cannot rot. `{{word}}` is a place to fill in, GitHub's `${{ … }}` is not. A file
   called `.gitignore` never gets into an npm package, so it is `gitignore` there.
-- **A secret is never logged**, a webhook's address included.
+- **A secret is never logged**, a webhook's address included: `fetch` puts it into its errors. The log shows an error's message only, not what is inside.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.
 
 ## COMMANDS
 
 `pnpm build` first (the example and the browser tests use `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
-every state of the page on port 4321.
+every state of the page on port 4321. After a change to the look, `pnpm pictures` draws the README's pictures again.

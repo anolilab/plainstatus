@@ -1,55 +1,28 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
 
-import type { PageData, PagePart } from "../src/page.ts";
-import type { PublicStatus } from "../src/rules.ts";
-import { TEXTS } from "../src/texts.ts";
-import type { Row } from "./bars.tsx";
-import { Bars, DAYS, SHORT } from "./bars.tsx";
+import { DAYS_SHOWN } from "../src/limits.ts";
+import type { PublicState } from "../src/rules.ts";
+import { Bars, SHORT } from "./bars.tsx";
 import { Chevron } from "./chevron.tsx";
-import type { Clock } from "./clock.ts";
+import type { LivePart } from "./live.ts";
+import { useShow } from "./show.ts";
 import { Sign } from "./sign.tsx";
 
-interface Properties {
-    clock: Clock;
-    data: PageData;
-    isAsking: boolean;
-    now: number;
-    status: PublicStatus | undefined;
-}
-
-type State = PublicStatus["parts"][number]["state"];
+/** `asking`: not known yet. `none`: there was no answer, so there are no days to draw. */
+type Phase = "asking" | "known" | "none";
 
 /** A group is as bad as its worst part. */
-const WORST: State[] = ["down", "slow", "unknown", "planned", "works"];
+const WORST: PublicState[] = ["down", "slow", "unknown", "planned", "works"];
 
 const LINE = "flex min-h-6 items-start justify-between gap-3 text-[0.9375rem]";
 const ROW = "border-b border-line pb-[18px] last:border-0";
 
-/** Parts of a group stand where its first one does. */
-const groupParts = (parts: PagePart[]): (PagePart | { name: string; parts: PagePart[] })[] =>
-    parts.flatMap((part, index): (PagePart | { name: string; parts: PagePart[] })[] => {
-        if (part.group === undefined) {
-            return [part];
-        }
+const Mark = ({ children, phase, state }: { children: ComponentChildren; phase: Phase; state: PublicState }) =>
+    phase === "asking" ? <span class="text-quiet">…</span> : <Sign tone={state}>{children}</Sign>;
 
-        const members = parts.filter(({ group }) => group === part.group);
-
-        return parts.findIndex(({ group }) => group === part.group) === index ? [{ name: part.group, parts: members }] : [];
-    });
-
-const stateOf = (status: PublicStatus | undefined, id: string): State => status?.parts.find((entry) => entry.id === id)?.state ?? "unknown";
-
-const rowOf = (status: PublicStatus | undefined, { id, name }: PagePart): Row => {
-    return { days: status?.parts.find((entry) => entry.id === id)?.days ?? [], id, name };
-};
-
-const Mark = ({ children, isAsking, state }: { children: ComponentChildren; isAsking: boolean; state: State }) =>
-    isAsking ? <span class="text-quiet">…</span> : <Sign tone={state}>{children}</Sign>;
-
-const Part = ({ isInGroup = false, part, ...shared }: Properties & { isInGroup?: boolean; part: PagePart }) => {
-    const { clock, data, isAsking, now, status } = shared;
-    const state = stateOf(status, part.id);
+const Part = ({ isInGroup = false, part, phase }: { isInGroup?: boolean; part: LivePart; phase: Phase }) => {
+    const { texts } = useShow();
     // Only the words are set in. The bars keep their width, so a day stands at the same place in every row.
     const inset = isInGroup ? "ps-5" : "";
 
@@ -57,15 +30,14 @@ const Part = ({ isInGroup = false, part, ...shared }: Properties & { isInGroup?:
         <li class={`${ROW} pt-4`}>
             <div class={`${LINE} ${inset}`}>
                 <span class="min-w-0 font-medium wrap-anywhere">{part.name}</span>
-                <Mark isAsking={isAsking} state={state}>
-                    {TEXTS[data.language].states[state]}
+                <Mark phase={phase} state={part.state}>
+                    {texts.states[part.state]}
                 </Mark>
             </div>
             {part.about !== undefined && <p class={`max-w-[62ch] text-[0.8125rem] leading-[1.45] text-pretty text-quiet ${inset}`}>{part.about}</p>}
-            {/* Room for them while it asks. Without an answer there is nothing to draw. */}
-            {(isAsking || status) && (
+            {phase !== "none" && (
                 <div class="mt-2.5">
-                    <Bars clock={clock} data={data} name={part.name} now={now} rows={[rowOf(status, part)]} />
+                    <Bars name={part.name} rows={[part]} />
                 </div>
             )}
         </li>
@@ -76,16 +48,15 @@ const Part = ({ isInGroup = false, part, ...shared }: Properties & { isInGroup?:
  * Closed it is one row for all its parts. The first answer opens it when one of them is in trouble. After that only the visitor does: the page must
  * not move while someone reads.
  */
-const Group = ({ name, parts, ...shared }: Properties & { name: string; parts: PagePart[] }) => {
-    const { clock, data, isAsking, now, status } = shared;
-    const texts = TEXTS[data.language];
+const Group = ({ name, parts, phase }: { name: string; parts: LivePart[]; phase: Phase }) => {
+    const { texts } = useShow();
     const [choice, setChoice] = useState<boolean>();
-    const states = parts.map(({ id }) => stateOf(status, id));
+    const states = parts.map(({ state }) => state);
     const worst = WORST.find((state) => states.includes(state)) ?? "unknown";
     const count = states.filter((state) => state === worst).length;
     const startsOpen = useRef<boolean>(undefined);
 
-    if (!isAsking) {
+    if (phase !== "asking") {
         startsOpen.current ??= worst === "down" || worst === "slow";
     }
 
@@ -105,40 +76,50 @@ const Group = ({ name, parts, ...shared }: Properties & { name: string; parts: P
                         {name}
                         <Chevron class="ms-1.5 inline-block align-[-0.2em] group-open:rotate-180" />
                     </span>
-                    <Mark isAsking={isAsking} state={worst}>
+                    <Mark phase={phase} state={worst}>
                         {count === states.length ? texts.states[worst] : texts.someOf(count, states.length, texts.states[worst])}
                     </Mark>
                 </summary>
                 <ul class="[&>li:first-child]:pt-2 [&>li:last-child]:pb-0">
                     {parts.map((part) => (
-                        <Part isInGroup key={part.id} part={part} {...shared} />
+                        <Part isInGroup key={part.id} part={part} phase={phase} />
                     ))}
                 </ul>
             </details>
-            <div class="peer-open:hidden">
-                {(isAsking || status) && <Bars clock={clock} data={data} name={name} now={now} rows={parts.map((part) => rowOf(status, part))} />}
-            </div>
+            <div class="peer-open:hidden">{phase !== "none" && <Bars name={name} rows={parts} />}</div>
         </li>
     );
 };
 
-export const Parts = (shared: Properties) => {
-    const texts = TEXTS[shared.data.language];
+/** Parts of a group stand where its first one does. */
+// eslint-disable-next-line unicorn/prefer-iterator-to-array -- Safari has it since version 18.4 only.
+const groupsOf = (parts: LivePart[]): LivePart[][] => [
+    ...Map.groupBy(parts, ({ group, id }) => (group === undefined ? `part ${id}` : `group ${group}`)).values(),
+];
+
+export const Parts = ({ parts, phase }: { parts: LivePart[]; phase: Phase }) => {
+    const { texts } = useShow();
 
     return (
         <section>
             <ul class="border-t border-line">
-                {groupParts(shared.data.parts).map((entry) =>
-                    "parts" in entry ? (
-                        <Group key={`group-${entry.name}`} name={entry.name} parts={entry.parts} {...shared} />
+                {groupsOf(parts).map((members) => {
+                    const [first] = members;
+
+                    if (!first) {
+                        return null;
+                    }
+
+                    return first.group === undefined ? (
+                        <Part key={first.id} part={first} phase={phase} />
                     ) : (
-                        <Part key={entry.id} part={entry} {...shared} />
-                    ),
-                )}
+                        <Group key={`group ${first.group}`} name={first.group} parts={members} phase={phase} />
+                    );
+                })}
             </ul>
-            {(shared.isAsking || shared.status) && (
+            {phase !== "none" && (
                 <div class="flex justify-between gap-3 pb-[26px] text-[0.8125rem] text-quiet">
-                    <span class="whitespace-nowrap max-[30rem]:hidden">{texts.daysAgo(DAYS)}</span>
+                    <span class="whitespace-nowrap max-[30rem]:hidden">{texts.daysAgo(DAYS_SHOWN)}</span>
                     <span class="whitespace-nowrap min-[30.01rem]:hidden">{texts.daysAgo(SHORT)}</span>
                     <span class="text-center">{texts.colouredDay}</span>
                     <span>{texts.startedToday}</span>

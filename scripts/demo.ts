@@ -2,20 +2,21 @@
  * The page in each of its states, on this computer: `pnpm demo`, then http://localhost:4321/. Everything in it is invented.
  * `pnpm demo --write <folder>` writes the pages and stops.
  */
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import type { Render } from "../src/build.ts";
-import { buildSite } from "../src/build.ts";
-import type { PageConfig } from "../src/config.ts";
-import { definePage, http } from "../src/config.ts";
-import type { CommentAnswer, IssueAnswer } from "../src/issues.ts";
-import type { PublicStatus } from "../src/rules.ts";
+import { buildSite, writeSite } from "../src/build.ts";
+import type { ResolvedPage } from "../src/config.ts";
+import { http, resolvePage } from "../src/config.ts";
+import type { CommentAnswer, IssueAnswer } from "../src/github.ts";
+import type { PublicState } from "../src/rules.ts";
 
-const PORT = 4321;
+/** Another one for each browser, so that their tests can run at the same time. */
+const PORT = Number(process.env["PORT"] ?? 4321);
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const now = Date.now();
@@ -48,27 +49,30 @@ const MANY: Parts = [
     ["billing", "Payments and invoices"],
 ];
 
-const page = (id: string, language: "de" | "en", parts = PARTS): PageConfig & { checker: string } => ({
-    ...definePage({
-        authors: [author.login],
+const page = (id: string, language: "de" | "en", parts = PARTS): ResolvedPage & { answer: string } => {
+    const address = `http://localhost:${String(PORT)}/${id}/`;
+    const resolved = resolvePage({
+        checker: address,
         contact: "mailto:help@example.com",
         home: "https://example.com",
         id,
         language,
         name: "Example",
         parts: parts.map(([part, name, more]) => ({ check: http("https://example.com"), id: part, name, ...more })),
-        repository: "example/status",
+        posts: { authors: [author.login], repository: "example/status" },
         timeZone: "Europe/Berlin",
-        url: `http://localhost:${String(PORT)}/${id}/`,
-    }),
-    checker: `http://localhost:${String(PORT)}/${id}/`,
-});
+        url: address,
+    });
+
+    return { ...resolved, answer: `${address}${id}.json` };
+};
 
 const issue = (number: number, title: string, body: string, from: number, to: number | null): IssueAnswer => ({
     body,
     closed_at: to === null ? null : ago(to),
     created_at: ago(from),
     number,
+    state: to === null ? "open" : "closed",
     title,
     user: author,
 });
@@ -115,7 +119,7 @@ const work = (from: number, to: number): IssueAnswer =>
         null,
     );
 
-type States = Partial<Record<string, PublicStatus["parts"][number]["state"]>>;
+type States = Partial<Record<string, PublicState>>;
 
 const answer = (states: States, { checkedAt = ago(0), days = 90, from = PARTS }: { checkedAt?: string; days?: number; from?: Parts } = {}) => ({
     checkedAt,
@@ -160,29 +164,23 @@ const TYPES: Record<string, string> = {
 };
 
 const { values } = parseArgs({ options: { write: { type: "string" } } });
-const out = resolve(values.write ?? join(tmpdir(), "plainstatus-demo"));
+const out = resolve(values.write ?? join(tmpdir(), `plainstatus-demo-${String(PORT)}`));
 const { render } = (await import(new URL("../dist/page/server.js", import.meta.url).href)) as { render: Render };
 
 for (const [id, scene] of Object.entries(SCENES)) {
-    const folder = join(out, id);
     const { files } = buildSite(
         page(id, scene.language ?? "en", scene.parts),
         { comments: scene.comments ?? [], issues: scene.issues },
         { logo: LOGO, now, render },
     );
 
-    await mkdir(folder, { recursive: true });
-    await cp(join(import.meta.dirname, "../dist/page/assets"), join(folder, "assets"), { recursive: true });
-    await Promise.all(
-        Object.entries({ ...files, ...(scene.answer && { [`${id}.json`]: JSON.stringify(scene.answer) }) }).map(
-            async ([name, content]) => await writeFile(join(folder, name), content),
-        ),
-    );
+    await writeSite(join(out, id), join(import.meta.dirname, "../dist/page/assets"), {
+        ...files,
+        ...(scene.answer && { [`${id}.json`]: JSON.stringify(scene.answer) }),
+    });
 }
 
 if (values.write === undefined) {
-    const { readFile } = await import("node:fs/promises");
-
     createServer(async ({ url = "/" }, response) => {
         const { pathname } = new URL(url, "http://localhost");
         const file = resolve(join(out, pathname.endsWith("/") ? `${pathname}index.html` : pathname));

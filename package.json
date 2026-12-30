@@ -54,6 +54,7 @@
         "example": "pnpm build && node scripts/example.ts",
         "lint:fix": "eslint . --fix && oxfmt",
         "lint:types": "tsc --noEmit && tsc --noEmit -p ui",
+        "pictures": "pnpm build && node scripts/pictures.ts",
         "test": "vitest run",
         "test:browser": "vitest run --config vitest.browser.config.ts"
     },
@@ -75,7 +76,8 @@
         "typescript": "6.0.3",
         "vite": "8.4.6",
         "vitest": "5.1.2",
-        "wrangler": "4.176.2"
+        "wrangler": "4.176.2",
+        "yaml": "2.9.1"
     },
     "peerDependencies": {
         "@cloudflare/workers-types": ">=5"
