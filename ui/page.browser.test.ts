@@ -420,7 +420,7 @@ describe("the page", () => {
         const page = await context.newPage();
 
         await page.goto(`${DEMO}/works/`);
-        await page.getByRole("button", { name: "Follow the feed" }).click();
+        await page.getByRole("button", { exact: true, name: "Feed" }).click();
         await page.getByRole("dialog").getByRole("button", { name: "Copy" }).first().click();
 
         if (ENGINE === "chromium") {
