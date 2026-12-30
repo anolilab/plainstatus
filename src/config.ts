@@ -166,7 +166,7 @@ const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts,
         ...(contact === undefined || isWebAddress(contact) || contact.startsWith("mailto:")
             ? []
             : [`the contact "${contact}" is neither a web address nor mailto:`]),
-        ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}"`]),
+        ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}", only for ${Object.keys(TEXTS).join(", ")}`]),
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(posts ? problemsOfPosts(posts) : []),
         ...(webhook ? problemsOfWebhook(webhook) : []),

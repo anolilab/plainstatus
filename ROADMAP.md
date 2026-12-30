@@ -9,7 +9,6 @@ In this order. A thing is done when it has a test and a sentence in the README.
 
 ## After it
 
-- **More languages** than English and German.
 - **Parts that report themselves**: a job says "I ran". For what must not be asked each minute, such as something that sleeps to save money.
 - **A second look from another place** before a part is called down. All checks come from one place today.
 - **A badge**, and a promise that the JSON does not change.

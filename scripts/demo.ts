@@ -157,7 +157,7 @@ const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: Co
         (Object.keys(TEXTS) as Language[])
             .filter((language) => language !== "en")
             .map((language) => [
-                language,
+                language.toLowerCase(),
                 { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [work(-2 * day, -2 * day - 60), OPEN, ...PAST], language },
             ]),
     ),
