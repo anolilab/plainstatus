@@ -1,0 +1,77 @@
+{
+    "name": "@anolilab/plainstatus",
+    "version": "0.0.0",
+    "description": "An honest status page for free: checks every minute on Cloudflare Workers, posts as GitHub issues, and a page that stays up when your product does not.",
+    "keywords": [
+        "anolilab",
+        "cloudflare-workers",
+        "github-issues",
+        "github-pages",
+        "incidents",
+        "monitoring",
+        "status-page",
+        "statuspage",
+        "uptime"
+    ],
+    "homepage": "https://github.com/anolilab/plainstatus",
+    "bugs": {
+        "url": "https://github.com/anolilab/plainstatus/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/anolilab/plainstatus.git"
+    },
+    "funding": "https://github.com/sponsors/prisis",
+    "license": "Apache-2.0",
+    "author": {
+        "name": "Daniel Bannert",
+        "url": "https://danielbannert.com"
+    },
+    "sideEffects": false,
+    "type": "module",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./worker": {
+            "types": "./dist/worker.d.ts",
+            "default": "./dist/worker.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "migrations"
+    ],
+    "scripts": {
+        "build": "rm -rf dist && tsc -p tsconfig.build.json",
+        "lint": "eslint . && oxfmt --check",
+        "example": "pnpm build && wrangler deploy --dry-run --outdir dist --config example/wrangler.jsonc",
+        "lint:fix": "eslint . --fix && oxfmt",
+        "lint:types": "tsc --noEmit",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@anolilab/eslint-config": "31.0.3",
+        "@cloudflare/workers-types": "5.20261217.1",
+        "@types/node": "26.6.12",
+        "eslint": "10.17.0",
+        "miniflare": "5.20261217.1",
+        "oxfmt": "0.84.0",
+        "typescript": "6.0.3",
+        "vitest": "5.1.2",
+        "wrangler": "4.176.2"
+    },
+    "peerDependencies": {
+        "@cloudflare/workers-types": ">=5"
+    },
+    "packageManager": "pnpm@12.30.1",
+    "engines": {
+        "node": ">=24"
+    },
+    "publishConfig": {
+        "access": "public",
+        "provenance": true
+    }
+}

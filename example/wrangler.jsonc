@@ -1,0 +1,9 @@
+{
+    "name": "example-status",
+    "main": "worker.ts",
+    "compatibility_date": "2026-09-01",
+    // The second flag lets it ask for your own public addresses as a visitor does.
+    "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+    "triggers": { "crons": ["* * * * *"] },
+    "d1_databases": [{ "binding": "DB", "database_name": "example-status", "database_id": "replace-me", "migrations_dir": "../migrations" }]
+}

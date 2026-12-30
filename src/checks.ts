@@ -1,0 +1,197 @@
+import type { Check, PartConfig, Reading, RequestOptions } from "./config.ts";
+
+/** What a test replaces. */
+export interface Io {
+    fetch: (url: string, init: RequestInit) => Promise<Response>;
+    wait: (ms: number) => Promise<void>;
+}
+
+/** `silent`: no answer came at all. Without a value the answer says nothing about the part. */
+type Answer = Reading | "silent" | undefined;
+
+/** Bot protection can let the checks through by it. */
+export const USER_AGENT = "plainstatus";
+
+const SLOW_AFTER = 5000;
+const RETRY_AFTER = 2000;
+/** Somewhere else: tells "the product does not answer" from "this checker reaches nothing". */
+const OUTSIDE_URL = "https://github.com/robots.txt";
+
+/** A Worker holds six connections at once. The rest would wait inside their own time limit and look dead. */
+const AT_ONCE = 5;
+const LONGEST_TIMEOUT = 10_000;
+/** For all first tries together, and again for all second tries, so that a run ends within its minute even when everything is dead. */
+const ROUND = 22_000;
+
+export const timeoutFor = (checks: number): number => Math.min(LONGEST_TIMEOUT, ROUND / Math.ceil(checks / AT_ONCE));
+
+export type Limit = <T>(run: () => Promise<T>) => Promise<T>;
+
+/** Runs a few at a time, in order. One is shared by all pages of a checker. */
+export const createLimit = (): Limit => {
+    const waiting: (() => void)[] = [];
+    let running = 0;
+
+    return async (run) => {
+        if (running >= AT_ONCE) {
+            await new Promise<void>((resolve) => {
+                waiting.push(resolve);
+            });
+        } else {
+            running += 1;
+        }
+
+        try {
+            return await run();
+        } finally {
+            const next = waiting.shift();
+
+            if (next) {
+                next();
+            } else {
+                running -= 1;
+            }
+        }
+    };
+};
+
+/** What the configuration names and the Worker does not have. That is our mistake, so the part is unknown and not down. */
+const missingFrom = (env: Record<string, unknown>, check: Check): string[] => {
+    if (check.kind === "custom") {
+        return [];
+    }
+
+    const secrets = Object.values(check.options.headers ?? {}).flatMap((value) => (typeof value === "string" ? [] : [value.secret]));
+
+    return [
+        ...secrets.filter((name) => typeof env[name] !== "string"),
+        ...(check.kind === "worker" && env[check.binding] === undefined ? [check.binding] : []),
+    ];
+};
+
+const headersOf = (headers: RequestOptions["headers"], env: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(Object.entries(headers ?? {}).map(([name, value]) => [name, typeof value === "string" ? value : String(env[value.secret])]));
+
+const ask = async (send: Io["fetch"], url: string, options: RequestOptions, env: Record<string, unknown>, signal: AbortSignal): Promise<Answer> => {
+    const response = await send(url, {
+        body: options.body,
+        cache: "no-store",
+        headers: { "cache-control": "no-cache", "user-agent": USER_AGENT, ...headersOf(options.headers, env) },
+        method: options.method,
+        redirect: "manual",
+        signal,
+    });
+    const isAccepted = (options.accept ?? [200]).includes(response.status);
+
+    if (isAccepted && (options.includes !== undefined || options.read)) {
+        const text = await response.text();
+
+        if (options.includes !== undefined && !text.includes(options.includes)) {
+            return "down";
+        }
+
+        return options.read ? options.read(JSON.parse(text)) : "works";
+    }
+
+    await response.body?.cancel();
+
+    // A rate limit answered, not the part.
+    if (!isAccepted && response.status === 429) {
+        return undefined;
+    }
+
+    return isAccepted ? "works" : "down";
+};
+
+const tryOnce = async (check: Check, env: Record<string, unknown>, send: Io["fetch"], now: number, signal: AbortSignal): Promise<Answer> => {
+    if (check.kind === "custom") {
+        return await Promise.race([
+            check.run(env, signal),
+            new Promise<never>((_resolve, reject) => {
+                signal.addEventListener("abort", () => reject(new Error("timeout")));
+            }),
+        ]);
+    }
+
+    if (check.kind === "worker") {
+        const binding = env[check.binding] as Fetcher;
+
+        return await ask(async (url, init) => await binding.fetch(url, init), new URL(check.path, "https://worker").href, check.options, env, signal);
+    }
+
+    const url = new URL(check.url);
+
+    // New each minute, so no cache can answer for a dead site.
+    url.searchParams.set("plainstatus", String(now));
+
+    return await ask(send, url.href, check.options, env, signal);
+};
+
+const reachesOutside = async (send: Io["fetch"], timeout: number): Promise<boolean> => {
+    try {
+        await ask(send, OUTSIDE_URL, {}, {}, AbortSignal.timeout(timeout));
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** One reading per part. A part without one could not be checked, which is never "down". */
+export const readParts = async (
+    parts: PartConfig[],
+    env: Record<string, unknown>,
+    { fetch: send, wait }: Io,
+    { limit, now, timeout }: { limit: Limit; now: number; timeout: number },
+): Promise<Record<string, Reading | undefined>> => {
+    const once = async ({ check, id, slowAfter = SLOW_AFTER }: PartConfig): Promise<Answer> =>
+        await limit(async () => {
+            const missing = missingFrom(env, check);
+
+            if (missing.length > 0) {
+                // eslint-disable-next-line no-console -- the Worker's log is where this is read.
+                console.error(`Part "${id}" cannot be checked: the Worker has no ${missing.join(", ")}`);
+
+                return undefined;
+            }
+
+            const started = Date.now();
+
+            try {
+                const answer = await tryOnce(check, env, send, now, AbortSignal.timeout(timeout));
+
+                return answer === "works" && Date.now() - started > slowAfter ? "slow" : answer;
+            } catch {
+                return "silent";
+            }
+        });
+    const hasFailed = (answer: Answer): boolean => answer === "down" || answer === "silent";
+
+    let answers = await Promise.all(
+        parts.map(async (part) => {
+            return { answer: await once(part), part };
+        }),
+    );
+
+    if (answers.some(({ answer }) => hasFailed(answer))) {
+        await wait(RETRY_AFTER);
+        answers = await Promise.all(
+            answers.map(async ({ answer, part }) => {
+                return { answer: hasFailed(answer) ? await once(part) : answer, part };
+            }),
+        );
+    }
+
+    const overNetwork = answers.filter(({ part }) => part.check.kind === "http");
+    const isCutOff = overNetwork.length > 0 && overNetwork.every(({ answer }) => answer === "silent") && !(await reachesOutside(send, timeout));
+
+    return Object.fromEntries(
+        answers.map(({ answer, part }) => {
+            if (!hasFailed(answer)) {
+                return [part.id, answer as Reading | undefined];
+            }
+
+            return [part.id, isCutOff && part.check.kind === "http" ? undefined : (part.failsAs ?? "down")];
+        }),
+    );
+};
