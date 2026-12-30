@@ -64,6 +64,7 @@ describe("the page", () => {
         ["brand", 390, "light", "AI answers are slow.", "slow"],
         ["brand", 1100, "dark", "AI answers are slow.", "slow"],
         ["dark", 390, "light", "Example works.", "works"],
+        ["first", 390, "dark", "We have no result for Example yet.", "unknown"],
         ["new", 768, "light", "Example works.", "works"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
         // The longest words have the least room.

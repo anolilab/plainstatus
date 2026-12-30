@@ -9,8 +9,8 @@ import { joinParts } from "./live.ts";
 import type { Scene } from "./show.ts";
 import { stateWord } from "./show.ts";
 
-/** `asking` before the first answer, `silent` when none comes, `offline` when the visitor has no network. */
-export type Answer = PublicStatus | "asking" | "offline" | "silent";
+/** `asking` before the first answer, `silent` when none comes, `offline` when the visitor has no network, `new` before the first check of all. */
+export type Answer = PublicStatus | "asking" | "new" | "offline" | "silent";
 
 export interface Said {
     /** Small and quiet, below the text. */
@@ -22,8 +22,18 @@ export interface Said {
 }
 
 /** A checker that has not checked for long is as good as none. An old "works" is never shown. */
-export const freshen = (answer: Answer, now: number): Answer =>
-    typeof answer === "object" && (answer.checkedAt === null || now - Date.parse(answer.checkedAt) > SILENT_AFTER) ? "silent" : answer;
+export const freshen = (answer: Answer, now: number): Answer => {
+    if (typeof answer !== "object") {
+        return answer;
+    }
+
+    // It never counted a minute. Nothing is broken: it was put online just now, and believes nothing before three checks.
+    if (answer.parts.every(({ days, state }) => state === "unknown" && days.length === 0)) {
+        return "new";
+    }
+
+    return answer.checkedAt === null || now - Date.parse(answer.checkedAt) > SILENT_AFTER ? "silent" : answer;
+};
 
 /** It was good when it came, and got old here, because nobody asked or nobody could. That says nothing about the checker. */
 export const isOutdated = (answer: Answer, heardAt: number, now: number): boolean =>
@@ -215,6 +225,10 @@ export const say = (answer: Answer, scene: Scene): Said => {
 
     if (open) {
         return fromPost(scene, open, answer);
+    }
+
+    if (answer === "new") {
+        return { detail: texts.no_result_yet_hint(), title: texts.no_result_yet({ name }), tone: "unknown" };
     }
 
     if (answer === "asking") {

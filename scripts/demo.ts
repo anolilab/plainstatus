@@ -185,6 +185,7 @@ const SCENES: Record<
     dark: { answer: answer({}), brand: await readBrand({ look: "dark" }), issues: PAST },
     down: { answer: answer({ documents: "down" }), issues: PAST },
     groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
+    first: { answer: answer(Object.fromEntries(PARTS.map(([id]) => [id, "unknown"])), { days: 0 }), issues: [] },
     note: { answer: answer({}), issues: [{ ...OPEN, ...NOTE }, ...PAST] },
     new: { answer: answer({}, { days: 5 }), issues: [] },
     planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },

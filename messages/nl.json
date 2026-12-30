@@ -42,6 +42,8 @@
     "no_problem_found": "Onze controles vinden nu geen probleem.",
     "no_problem_since": "Geen probleem sinds we op {day} begonnen te controleren.",
     "no_result": "Geen resultaat voor: {parts}.",
+    "no_result_yet": "Er is nog geen resultaat voor {name}.",
+    "no_result_yet_hint": "Dat is normaal in het eerste kwartier.",
     "no_script": "Deze pagina heeft JavaScript nodig om de huidige stand te tonen. De berichten hieronder zijn actueel.",
     "not_checked": "Niet gecontroleerd",
     "nothing_yet": "Nog niets.",

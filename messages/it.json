@@ -42,6 +42,8 @@
     "no_problem_found": "Al momento i nostri controlli non trovano problemi.",
     "no_problem_since": "Nessun problema dall’inizio dei controlli ({day}).",
     "no_result": "Nessun risultato per: {parts}.",
+    "no_result_yet": "Non c’è ancora nessun risultato per {name}.",
+    "no_result_yet_hint": "È normale nel primo quarto d’ora.",
     "no_script": "Questa pagina ha bisogno di JavaScript per mostrare lo stato attuale. Gli avvisi qui sotto sono aggiornati.",
     "not_checked": "Non controllato",
     "nothing_yet": "Ancora niente.",

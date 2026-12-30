@@ -42,6 +42,8 @@
     "no_problem_found": "Our checks find no problem right now.",
     "no_problem_since": "No problem since we started to check on {day}.",
     "no_result": "No result for: {parts}.",
+    "no_result_yet": "We have no result for {name} yet.",
+    "no_result_yet_hint": "This is normal in the first quarter of an hour.",
     "no_script": "This page needs JavaScript to show how things are right now. The posts below are up to date.",
     "not_checked": "Not checked",
     "nothing_yet": "Nothing so far.",
