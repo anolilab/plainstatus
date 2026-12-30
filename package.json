@@ -1,6 +1,6 @@
 {
     "name": "@anolilab/plainstatus",
-    "version": "0.4.2",
+    "version": "0.4.3",
     "description": "An honest status page for free: checks every minute on Cloudflare Workers, posts as GitHub issues, and a page that stays up when your product does not.",
     "keywords": [
         "anolilab",

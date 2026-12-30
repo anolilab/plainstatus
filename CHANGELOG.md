@@ -1,3 +1,9 @@
+## [0.4.3](https://github.com/anolilab/plainstatus/compare/v0.4.2...v0.4.3) (2026-12-30)
+
+### Bug Fixes
+
+* end a check's timer with the check ([#39](https://github.com/anolilab/plainstatus/issues/39)) ([780e711](https://github.com/anolilab/plainstatus/commit/780e711d0788e37b422068cef66daab43ef753b4))
+
 ## [0.4.2](https://github.com/anolilab/plainstatus/compare/v0.4.1...v0.4.2) (2026-12-30)
 
 ### Bug Fixes
