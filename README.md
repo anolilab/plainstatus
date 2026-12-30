@@ -63,7 +63,7 @@ In its first minutes the page says that it has no result yet. Cloudflare can tak
 - **A guard:** GitHub looks once an hour whether the checks still run
 - **Your own look:** logo, colours, font, icon and links, and not a word of ours
 - **The page stays up** when your product and the checks do not, as it lives somewhere else
-- Eight languages, light and dark, an Atom feed, and an archive of everything that happened
+- Eight languages, and a visitor can switch, light and dark, an Atom feed, and an archive of everything that happened
 - No cookies, no account, no server of ours, and nothing loaded from others
 
 No response-time charts and no uptime percentages. If you need these, other projects do them well.
@@ -186,6 +186,7 @@ This is a promise: fields may be added, but none is changed or taken away. Look 
 | Setting | What it does |
 | --- | --- |
 | `language` | `"en"`, `"de"`, `"es"`, `"fr"`, `"it"`, `"nl"`, `"pl"` or `"pt-BR"`. [Add yours](#add-a-language) |
+| `languages` | Which ones a visitor may switch to, such as `["en", "de"]`. All of them if you say nothing, and `[]` takes the switch away. What you write yourself stays as you wrote it |
 | `timeZone` | The clocks that planned work is written for, such as `"Europe/Berlin"`. Visitors see their own |
 | `contact` | An address or `mailto:` for people for whom something does not work although the page says it does |
 | `home` | A link to your product |
@@ -230,7 +231,7 @@ The checker answers `GET /example.json` with state words, times and minutes per 
 
 **What it costs.** It is made for Cloudflare's free plan: up to 20 parts and three suppliers for one page, and any number of parts that report themselves. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
 
-**For your privacy page.** The page asks your checker each minute and its own address for new posts. GitHub sees the visitor's address, as for every page it hosts.
+**For your privacy page.** The language a visitor picks is kept in their own browser and sent nowhere. The page asks your checker each minute and its own address for new posts. GitHub sees the visitor's address, as for every page it hosts.
 
 ## Take part
 

@@ -11,6 +11,7 @@ import type { Answer } from "./say.ts";
 import { freshen, isOutdated, say } from "./say.ts";
 import { render } from "./server.tsx";
 
+const OURS = /plainstatus|anolilab/u;
 const MARKUP = /<(?:img|script|a) /u;
 const NOW = Date.UTC(2026, 11, 30, 12);
 const clock = createClock("en", "UTC", NOW);
@@ -62,7 +63,7 @@ const withDay = (over: Partial<Day>): PublicStatus => {
         parts: parts.map((part, index) => (index === 0 ? { ...part, days: [{ checked: 1440, day: "2026-12-25", down: 0, slow: 0, ...over }] } : part)),
     };
 };
-const sentence = (answer: Answer, posts: Post[] = []) => say(answer, { clock, data: { ...data, posts }, now: NOW, texts: TEXTS.en });
+const sentence = (answer: Answer, posts: Post[] = []) => say(answer, { clock, data: { ...data, posts }, language: "en", now: NOW, texts: TEXTS.en });
 
 describe("the big sentence", () => {
     it.each<[string, Answer, string, string]>([
@@ -78,7 +79,7 @@ describe("the big sentence", () => {
         ["all are unknown", status("unknown", "unknown", "unknown"), "We cannot check Example right now.", "unknown"],
         ["nothing answers", "silent", "We cannot check Example right now.", "unknown"],
         ["the visitor is offline", "offline", "You seem to be offline.", "unknown"],
-        ["it still asks", "asking", "Checking Example…", "unknown"],
+        ["it still asks", "asking", "Example…", "unknown"],
     ])("when %s", (_name, answer, title, tone) => {
         expect(sentence(answer)).toMatchObject({ title, tone });
     });
@@ -185,7 +186,9 @@ describe("the big sentence", () => {
     it("names the group of a part", () => {
         const parts = data.parts.map((part) => (part.id === "files" ? { ...part, group: "Documents" } : part));
 
-        expect(say(status("works", "slow"), { clock, data: { ...data, parts }, now: NOW, texts: TEXTS.en }).title).toBe("Files (Documents): slow.");
+        expect(say(status("works", "slow"), { clock, data: { ...data, parts }, language: "en", now: NOW, texts: TEXTS.en }).title).toBe(
+            "Files (Documents): slow.",
+        );
     });
 
     it("tells the last problem, or since when there was none", () => {
@@ -203,7 +206,9 @@ describe("the big sentence", () => {
 
     it("does not call the oldest day it keeps the first one it checked", () => {
         expect(sentence(withDay({ day: "2026-10-02" })).detail).toBe("No problem in the last 90 days.");
-        expect(say(status(), { clock, data: { ...data, hasArchive: true }, now: NOW, texts: TEXTS.en }).detail).toBe("No problem in the last 90 days.");
+        expect(say(status(), { clock, data: { ...data, hasArchive: true }, language: "en", now: NOW, texts: TEXTS.en }).detail).toBe(
+            "No problem in the last 90 days.",
+        );
     });
 });
 
@@ -266,7 +271,7 @@ describe("the built page", () => {
         expect(html).toContain("We found it.");
         expect(html.match(/<script/gu)).toHaveLength(2);
         expect(html).toContain("plainstatus</a>");
-        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } }).toLowerCase()).not.toContain("plainstatus");
+        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } }).toLowerCase()).not.toMatch(OURS);
         expect(html).toContain("connect-src 'self' https://checker.example;");
     });
 

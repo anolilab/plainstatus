@@ -4,13 +4,14 @@ import type { Post } from "../src/page.ts";
 import { isCalledOff, isOver, minutesOf } from "../src/page.ts";
 import { Chevron } from "./chevron.tsx";
 import { Credit } from "./credit.tsx";
+import { LanguageSwitch } from "./language.tsx";
 import { joinParts } from "./live.ts";
 import { Parts } from "./parts.tsx";
 import { Prose } from "./prose.tsx";
 import type { Answer } from "./say.ts";
 import { say } from "./say.ts";
 import type { Scene } from "./show.ts";
-import { Show, useShow } from "./show.ts";
+import { Show, useOwnLanguage, useShow } from "./show.ts";
 import { Sign } from "./sign.tsx";
 import { Subscribe } from "./subscribe.tsx";
 
@@ -49,10 +50,13 @@ const Header = () => {
                 {data.logo !== undefined && <Logo name={data.logoHasName ? data.name : undefined} source={data.logo} />}
                 <span class={data.logoHasName ? "flex-none" : "min-w-0 wrap-anywhere"}>
                     {!data.logoHasName && `${data.name} `}
-                    <span class="font-normal text-quiet">{texts.status()}</span>
+                    <span class={`font-normal text-quiet ${data.logoHasName ? "max-[22rem]:sr-only" : ""}`}>{texts.status()}</span>
                 </span>
             </a>
-            <Subscribe />
+            <span class="flex flex-none items-center gap-1">
+                <LanguageSwitch />
+                <Subscribe />
+            </span>
         </header>
     );
 };
@@ -61,7 +65,11 @@ const Say = ({ answer }: { answer: Answer }) => {
     const show = useShow();
     const { clock, data, now, texts } = show;
     const said = say(answer, show);
+    const own = useOwnLanguage();
+    const lang = said.isWritten ? own : undefined;
     const isBadNow = said.tone === "down" || said.tone === "slow";
+    // Nothing leads the page yet, and mostly it will be that all works.
+    const isWaiting = answer === "asking" && said.tone === "unknown";
 
     return (
         <section class="pt-11 pb-9">
@@ -78,9 +86,18 @@ const Say = ({ answer }: { answer: Answer }) => {
                 aria-live="polite"
                 class="max-w-[12ch] text-[clamp(2.5rem,8.4vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance wrap-anywhere"
             >
-                {said.title}
+                <span class="grid">
+                    <span class="[grid-area:1/1]" lang={lang}>
+                        {said.title}
+                    </span>
+                    {isWaiting && (
+                        <span aria-hidden="true" class="invisible [grid-area:1/1]">
+                            {texts.works({ name: data.name })}
+                        </span>
+                    )}
+                </span>
             </h1>
-            {said.text !== undefined && <Prose class="mt-[18px] max-w-[54ch] text-[1.0625rem] text-pretty" text={said.text} />}
+            {said.text !== undefined && <Prose class="mt-[18px] max-w-[54ch] text-[1.0625rem] text-pretty" lang={lang} text={said.text} />}
             {said.detail !== undefined && said.detail !== "" && <p class="mt-2 text-[0.9375rem] text-quiet">{said.detail}</p>}
             {typeof answer === "object" &&
                 isBadNow &&
@@ -94,12 +111,21 @@ const Say = ({ answer }: { answer: Answer }) => {
                 .filter((post) => post.weight === "note" && !isOver(post, now))
                 .map(({ number, title }) => (
                     <p class="mt-2 max-w-[54ch] text-[0.9375rem] text-pretty wrap-anywhere" key={number}>
-                        <span class="text-quiet">{texts.weight_note()}:</span> <a href={`#post-${String(number)}`}>{title}</a>
+                        <span class="text-quiet">{texts.weight_note()}:</span>{" "}
+                        <a href={`#post-${String(number)}`} lang={own}>
+                            {title}
+                        </a>
                     </p>
                 ))}
             {data.contact !== undefined && said.tone === "works" && (
                 <p class="mt-2 text-[0.9375rem]">
                     <a href={data.contact}>{texts.contact()}</a>
+                </p>
+            )}
+            {/* Mostly all works, and then this line comes. It has its room from the start, so nothing moves under a finger. */}
+            {data.contact !== undefined && isWaiting && (
+                <p aria-hidden="true" class="invisible mt-2 text-[0.9375rem]">
+                    {texts.contact()}
                 </p>
             )}
             <noscript>
@@ -144,11 +170,12 @@ const When = ({ post }: { post: Post }) => {
 };
 
 const PostView = ({ post }: { post: Post }) => {
+    const lang = useOwnLanguage();
     const { clock, data, texts } = useShow();
 
     return (
         <article class="border-b border-line py-[18px] last:border-0 last:pb-0" id={`post-${String(post.number)}`}>
-            <h3 class="inline font-semibold wrap-anywhere">
+            <h3 class="inline font-semibold wrap-anywhere" lang={lang}>
                 <a class="no-underline hover:underline" href={`#post-${String(post.number)}`}>
                     {post.title}
                 </a>
@@ -173,6 +200,7 @@ const PostView = ({ post }: { post: Post }) => {
                     }
                     class="mt-1 max-w-[62ch] text-pretty wrap-anywhere"
                     key={at}
+                    lang={lang}
                     text={text}
                 />
             ))}
@@ -207,7 +235,7 @@ const Frame = ({ children, more, note, scene }: { children: ComponentChildren; m
                             <span class="flex flex-wrap gap-x-5 gap-y-1.5">
                                 {home !== undefined && <a href={home}>{scene.texts.open({ name })}</a>}
                                 {links.map(({ text, url }) => (
-                                    <a href={url} key={url}>
+                                    <a href={url} key={url} lang={scene.language === scene.data.language ? undefined : scene.data.language}>
                                         {text}
                                     </a>
                                 ))}
@@ -231,22 +259,22 @@ const HowWeCheck = () => {
                 {texts.how_question()}
                 <Chevron class="group-open:rotate-180" />
             </summary>
-            <p class="mt-1 max-w-[62ch] text-pretty">{texts.how_answer()}</p>
+            <p class="mt-1 text-pretty">{texts.how_answer()}</p>
         </details>
     );
 };
 
 const LastCheck = ({ at }: { at: string | null | undefined }) => {
-    const { clock, texts } = useShow();
+    const { clock, now, texts } = useShow();
+    // Before the first answer it takes the room that the time will need.
+    const time = at ?? new Date(now).toISOString();
 
     return (
         <span>
             {texts.checked()}{" "}
-            {typeof at === "string" && (
-                <>
-                    {texts.last_check()} <Time value={at}>{clock.moment(at)}</Time> {clock.zone(at)}.
-                </>
-            )}
+            <span aria-hidden={!at} class={at ? undefined : "invisible"}>
+                {texts.last_check()} <Time value={time}>{clock.moment(time)}</Time> {clock.zone(time)}.
+            </span>
         </span>
     );
 };

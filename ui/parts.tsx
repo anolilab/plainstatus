@@ -7,7 +7,7 @@ import { worstOf } from "../src/rules.ts";
 import { Bars, SHORT } from "./bars.tsx";
 import { Chevron } from "./chevron.tsx";
 import type { LivePart } from "./live.ts";
-import { stateWord, useShow } from "./show.ts";
+import { stateWord, useOwnLanguage, useShow } from "./show.ts";
 import { Sign } from "./sign.tsx";
 
 /** `asking`: not known yet. `none`: there was no answer, so there are no days to draw. */
@@ -21,18 +21,25 @@ const Mark = ({ children, phase, state }: { children: ComponentChildren; phase: 
 
 const Part = ({ isInGroup = false, part, phase }: { isInGroup?: boolean; part: LivePart; phase: Phase }) => {
     const { texts } = useShow();
+    const lang = useOwnLanguage();
     // Only the words are set in. The bars keep their width, so a day stands at the same place in every row.
     const inset = isInGroup ? "ps-5" : "";
 
     return (
         <li class={`${ROW} pt-4`}>
             <div class={`${LINE} ${inset}`}>
-                <span class="min-w-0 font-medium wrap-anywhere">{part.name}</span>
+                <span class="min-w-0 font-medium wrap-anywhere" lang={lang}>
+                    {part.name}
+                </span>
                 <Mark phase={phase} state={part.state}>
                     {stateWord(texts, part.state)}
                 </Mark>
             </div>
-            {part.about !== undefined && <p class={`max-w-[62ch] text-[0.8125rem] leading-[1.45] text-pretty text-quiet ${inset}`}>{part.about}</p>}
+            {part.about !== undefined && (
+                <p class={`max-w-[62ch] text-[0.8125rem] leading-[1.45] text-pretty text-quiet ${inset}`} lang={lang}>
+                    {part.about}
+                </p>
+            )}
             {phase !== "none" && (
                 <div class="mt-2.5">
                     <Bars name={part.name} rows={[part]} />
@@ -48,6 +55,7 @@ const Part = ({ isInGroup = false, part, phase }: { isInGroup?: boolean; part: L
  */
 const Group = ({ name, parts, phase }: { name: string; parts: LivePart[]; phase: Phase }) => {
     const { texts } = useShow();
+    const lang = useOwnLanguage();
     const [choice, setChoice] = useState<boolean>();
     const states = parts.map(({ state }) => state);
     const worst = worstOf(states);
@@ -71,7 +79,7 @@ const Group = ({ name, parts, phase }: { name: string; parts: LivePart[]; phase:
                     }}
                 >
                     <span class="min-w-0 font-medium wrap-anywhere">
-                        {name}
+                        <span lang={lang}>{name}</span>
                         <Chevron class="ms-1.5 inline-block align-[-0.2em] group-open:rotate-180" />
                     </span>
                     <Mark phase={phase} state={worst}>

@@ -50,6 +50,8 @@ export interface PageData {
     /** The file that is shown where someone shares the page. */
     image?: string;
     language: Language;
+    /** What a visitor may change it to, with its own. */
+    languages?: Language[];
     links?: { text: string; url: string }[];
     /** The brand's SVG as it is, or another picture as a `data:` address. */
     logo?: string;

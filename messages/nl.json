@@ -32,6 +32,7 @@
     "how_answer": "We controleren elk onderdeel één keer per minuut. Eén mislukte controle verandert niets: een onderdeel ligt eruit na drie slechte minuten op rij en werkt weer na drie goede. Een kort probleem, of een dat maar een paar mensen hebben, staat hier niet. Als we niet kunnen controleren, zegt deze pagina dat.",
     "how_question": "Hoe controleren we?",
     "is_down": "{name} werkt niet.",
+    "language": "Taal",
     "last_check": "Laatste controle:",
     "last_problem": "Laatste probleem: {day}, {duration}.",
     "message_down": "{name}: {title}. Sinds {since}.",

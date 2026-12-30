@@ -32,6 +32,7 @@
     "how_answer": "Consultamos cada parte uma vez por minuto. Uma verificação com falha não muda nada: uma parte está fora do ar depois de três minutos ruins seguidos e volta a funcionar depois de três bons. Um problema curto, ou que só algumas pessoas têm, não aparece aqui. Quando não conseguimos verificar, esta página avisa.",
     "how_question": "Como verificamos?",
     "is_down": "{name} não funciona.",
+    "language": "Idioma",
     "last_check": "Última verificação:",
     "last_problem": "Último problema: {day}, {duration}.",
     "message_down": "{name}: {title}. Desde {since}.",

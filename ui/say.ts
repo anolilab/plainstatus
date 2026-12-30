@@ -15,6 +15,8 @@ export type Answer = PublicStatus | "asking" | "new" | "offline" | "silent";
 export interface Said {
     /** Small and quiet, below the text. */
     detail?: string;
+    /** The title and the text are the owner's, in the owner's language. */
+    isWritten?: true;
     since?: string;
     text?: string;
     title: string;
@@ -162,6 +164,7 @@ const fromPost = (scene: Scene, post: Post, answer: Answer): Said => {
 
     return {
         detail: [written, besidePost(scene, post, answer)].filter(Boolean).join(" "),
+        isWritten: true,
         since: post.startsAt,
         text: newest?.text,
         title: asSentence(post.title),
@@ -232,7 +235,8 @@ export const say = (answer: Answer, scene: Scene): Said => {
     }
 
     if (answer === "asking") {
-        return { title: texts.checking({ name }), tone: "unknown" };
+        // The name alone is never longer than the sentence that follows, so the page keeps its height.
+        return { detail: texts.checking({ name }), title: `${name}…`, tone: "unknown" };
     }
 
     return answer === "silent" ? { text: texts.cannot_check_hint(), title: texts.cannot_check({ name }), tone: "unknown" } : fromStatus(scene, answer);
