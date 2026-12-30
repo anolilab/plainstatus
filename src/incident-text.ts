@@ -16,8 +16,9 @@ export const readableTime = ({ language, timeZone }: Pick<ResolvedPage, "languag
         year: "numeric",
     });
 
-/** Those that are still in the configuration. */
-export const partsOf = (page: ResolvedPage, incident: Incident): PartConfig[] => page.parts.filter(({ id }) => incident.parts.includes(id));
+/** Those that are still in the configuration, and still public or still hidden: a post must never name one that was hidden since. */
+export const partsOf = (page: ResolvedPage, incident: Incident): PartConfig[] =>
+    page.parts.filter(({ hidden = false, id }) => incident.parts.includes(id) && hidden === (incident.isHidden ?? false));
 
 export const titleOf = (page: ResolvedPage, incident: Incident): string => {
     const texts = TEXTS[page.language];

@@ -3,6 +3,7 @@ import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ResolvedPage } from "./config.ts";
+import { shownParts } from "./config.ts";
 import { feedOf } from "./feed.ts";
 import type { CommentAnswer, IssueAnswer } from "./github.ts";
 import { plannedFrom, postsFrom } from "./issues.ts";
@@ -31,7 +32,7 @@ export const buildSite = (
     const { mistakes, posts } = postsFrom(page, issues, comments);
     const isRecent = ({ endsAt }: Post): boolean => endsAt === null || now - Date.parse(endsAt) < DAYS_SHOWN * DAY;
     const recent = posts.filter((post) => isRecent(post));
-    const { answer, contact, credit = true, home, language, name, parts, timeZone, url } = page;
+    const { answer, contact, credit = true, home, language, name, timeZone, url } = page;
     const shared: Omit<PageData, "posts" | "view"> = {
         answer,
         contact,
@@ -42,7 +43,7 @@ export const buildSite = (
         logo,
         name,
         // Never the checks: this is written into the page.
-        parts: parts.map(({ about, group, id, name: partName, problem }) => {
+        parts: shownParts(page).map(({ about, group, id, name: partName, problem }) => {
             return { about, group, id, name: partName, problem };
         }),
         timeZone,

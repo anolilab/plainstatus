@@ -19,7 +19,15 @@ const play = (rows: Record<string, string>, canPost = true, planned: Planned[] =
     for (let minute = 0; minute < length; minute++) {
         const readings = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, READINGS[row[minute] ?? "-"]]));
 
-        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), { canPost, canTell, now: at(minute), planned, readings }));
+        states.push(
+            nextState(
+                states.at(-1) ?? EMPTY_STATE,
+                Object.keys(rows).map((id) => {
+                    return { hidden: id.startsWith("hidden"), id };
+                }),
+                { canPost, canTell, now: at(minute), planned, readings },
+            ),
+        );
     }
 
     return states;
@@ -53,7 +61,7 @@ describe("a part", () => {
     it("leaves the state when it leaves the configuration", () => {
         const before = play({ api: "www", site: "www" }).at(-1) ?? EMPTY_STATE;
 
-        expect(nextState(before, ["site"], { canPost: true, canTell: false, now: at(3), planned: [], readings: { site: "works" } })).toMatchObject({
+        expect(nextState(before, [{ id: "site" }], { canPost: true, canTell: false, now: at(3), planned: [], readings: { site: "works" } })).toMatchObject({
             parts: [{ id: "site" }],
         });
     });
@@ -93,14 +101,28 @@ describe("an incident", () => {
 
     it("ends when its part leaves the configuration, and not at its start", () => {
         const before = play({ api: "wwwwww", site: "wwwddd" }, true, [], true).at(-1) ?? EMPTY_STATE;
-        const after = nextState(before, ["api"], { canPost: true, canTell: true, now: at(6), planned: [], readings: { api: "works" } });
+        const after = nextState(before, [{ id: "api" }], { canPost: true, canTell: true, now: at(6), planned: [], readings: { api: "works" } });
 
         expect(after.incidents).toMatchObject([{ endedAt: at(6), startedAt: at(3) }]);
     });
 
+    it("of a hidden part is one of its own, that never gets a post", () => {
+        const last = play({ hiddenJob: "wwwdddddddddddd", site: "wwwdddddddddddd" }, true, [], true).at(-1);
+
+        // Both began in the same minute.
+        expect(last?.incidents).toEqual([
+            { endedAt: null, message: "wanted", parts: ["site"], post: { state: "wanted" }, startedAt: at(3) },
+            { endedAt: null, isHidden: true, message: "wanted", parts: ["hiddenJob"], post: { state: "none" }, startedAt: at(3) },
+        ]);
+        expect(play({ hiddenJob: "wwwdddwww", site: "wwwdddddd" }, true, [], true).at(-1)?.incidents).toMatchObject([
+            { endedAt: null, parts: ["site"] },
+            { endedAt: at(6), parts: ["hiddenJob"] },
+        ]);
+    });
+
     it("waits for no message once the webhook is gone", () => {
         const before = play({ site: "wwwddd" }, false, [], true).at(-1) ?? EMPTY_STATE;
-        const without = nextState(before, ["site"], { canPost: false, canTell: false, now: at(6), planned: [], readings: { site: "down" } });
+        const without = nextState(before, [{ id: "site" }], { canPost: false, canTell: false, now: at(6), planned: [], readings: { site: "down" } });
 
         expect(before.incidents).toMatchObject([{ message: "wanted" }]);
         expect(without.incidents).toMatchObject([{ message: "none" }]);
@@ -158,7 +180,7 @@ describe("the public answer", () => {
         let state: PageState = play({ site: "www" }).at(-1) ?? EMPTY_STATE;
 
         for (let day = 1; day <= 95; day++) {
-            state = nextState(state, ["site"], {
+            state = nextState(state, [{ id: "site" }], {
                 canPost: true,
                 canTell: false,
                 now: START + day * 24 * 60 * MINUTE,

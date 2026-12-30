@@ -1,5 +1,6 @@
 /** Turns the issues of the page's repository into posts. The repository is public: only what the named authors and the checker wrote is taken. */
 import type { ResolvedPage } from "./config.ts";
+import { shownParts } from "./config.ts";
 import type { CommentAnswer, IssueAnswer } from "./github.ts";
 import type { Marks } from "./marker.ts";
 import { LABEL, readMarks } from "./marker.ts";
@@ -95,8 +96,12 @@ interface Named {
     unknown: string[];
 }
 
-/** Names or ids, or the name of a group for all its parts, as a list or with commas. A checkbox counts when it is ticked. */
-const partsOf = ({ parts }: ResolvedPage, text = ""): Named => {
+/**
+ * Names or ids, or the name of a group for all its parts, as a list or with commas. A checkbox counts when it is ticked. A hidden part has no name here:
+ * what stands in a post is public.
+ */
+const partsOf = (page: ResolvedPage, text = ""): Named => {
+    const parts = shownParts(page);
     const isNamed = (word: string): boolean => parts.some(({ group, id, name }) => [group, id, name].some((entry) => entry?.toLowerCase() === word));
     const words = text
         .split(LINE_BREAK)
@@ -131,7 +136,11 @@ const automaticPost = (issue: IssueAnswer, { ids }: Named, { endedAt, parts: mar
         endsAt: issue.closed_at === null ? null : (endedAt ?? isoOf(issue.closed_at)),
         kind: "problem",
         // In the page's order, and without those that left the configuration.
-        parts: marked ? page.parts.filter(({ id }) => marked.includes(id)).map(({ id }) => id) : ids,
+        parts: marked
+            ? shownParts(page)
+                  .filter(({ id }) => marked.includes(id))
+                  .map(({ id }) => id)
+            : ids,
         startsAt: startedAt ?? isoOf(issue.created_at),
     };
 };

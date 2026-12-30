@@ -25,6 +25,7 @@ export interface RequestOptions {
 
 export type Check =
     | { kind: "custom"; run: (env: Record<string, unknown>, signal: AbortSignal) => Promise<Reading> }
+    | { every: number; kind: "report"; token: Secret }
     | { kind: "http"; options: RequestOptions; url: string }
     | { binding: string; kind: "worker"; options: RequestOptions; path: string };
 
@@ -36,6 +37,8 @@ export interface PartConfig {
     failsAs?: "down" | "slow";
     /** Parts with the same group stand together under this name, where the first of them stands. */
     group?: string;
+    /** Checked, and you get the message, but nothing about it is public: not on the page, not in the JSON, not in a post. It needs a `webhook`. */
+    hidden?: boolean;
     /** Keeps the history: do not change it later. */
     id: string;
     name: string;
@@ -110,6 +113,17 @@ export const custom = <Env extends object = Record<string, unknown>>(run: (env: 
     return { kind: "custom", run: run as Extract<Check, { kind: "custom" }>["run"] };
 };
 
+/**
+ * Nobody asks this part: it says itself that it ran, with `POST <checker>/<page>/<part>` and its token. After `every` minutes without a word it counts
+ * as failed, so give a daily job a little more than a day. Until its first report it is unknown.
+ */
+export const report = ({ every, token }: { every: number; token: Secret }): Check => {
+    return { every, kind: "report", token };
+};
+
+/** What the public may know of. */
+export const shownParts = ({ parts }: Pick<PageConfig, "parts">): PartConfig[] => parts.filter(({ hidden }) => hidden !== true);
+
 export const secret = (name: string): Secret => {
     return { secret: name };
 };
@@ -120,9 +134,19 @@ const SENSITIVE_HEADER = /authorization|cookie|key|secret|token/iu;
 
 const isWebAddress = (value: string): boolean => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 
+const isSecret = (value: unknown): value is Secret => typeof (value as Partial<Secret> | undefined)?.secret === "string";
+
 const problemsOfCheck = (check: Check): string[] => {
     if (check.kind === "custom") {
         return [];
+    }
+
+    if (check.kind === "report") {
+        return [
+            // One run of the checker can come late.
+            ...(check.every >= 2 ? [] : ["every is in minutes, and at least 2"]),
+            ...(isSecret(check.token) ? [] : ['the token is a secret. Write secret("NAME") and store it as a Worker secret']),
+        ];
     }
 
     const written = Object.entries(check.options.headers ?? {}).filter(([header, value]) => typeof value === "string" && SENSITIVE_HEADER.test(header));
@@ -146,9 +170,7 @@ const isTimeZone = (value: string): boolean => {
 const problemsOfWebhook = ({ format, url }: Webhook): string[] => [
     ...(WEBHOOK_FORMATS.includes(format) ? [] : [`the webhook's format "${format}" is none of ${WEBHOOK_FORMATS.join(", ")}`]),
     // Without types, as nothing checks them on the way to Cloudflare. The value is not repeated.
-    ...(typeof (url as Partial<Secret> | undefined)?.secret === "string"
-        ? []
-        : ['the webhook\'s address is a secret. Write secret("NAME") and store it as a Worker secret']),
+    ...(isSecret(url) ? [] : ['the webhook\'s address is a secret. Write secret("NAME") and store it as a Worker secret']),
 ];
 
 const problemsOfPosts = ({ authors, repository }: PostsConfig): string[] => [
@@ -170,7 +192,8 @@ const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts,
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(posts ? problemsOfPosts(posts) : []),
         ...(webhook ? problemsOfWebhook(webhook) : []),
-        ...(parts.length === 0 ? ["it has no parts"] : []),
+        ...(shownParts({ parts }).length === 0 ? ["it has no parts to show"] : []),
+        ...(webhook === undefined && parts.some(({ hidden }) => hidden) ? ["it has a hidden part and no webhook, so nobody would hear about it"] : []),
         ...[...twice].map((entry) => `two parts have the id "${entry}"`),
         ...parts.flatMap((part) => problemsOfCheck(part.check).map((problem) => `part "${part.id}": ${problem}`)),
     ];
