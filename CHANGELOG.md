@@ -1,3 +1,13 @@
+## [0.4.2](https://github.com/anolilab/plainstatus/compare/v0.4.1...v0.4.2) (2026-12-30)
+
+### Bug Fixes
+
+* run the checks where the free plan has room for 20 parts ([#37](https://github.com/anolilab/plainstatus/issues/37)) ([30f5922](https://github.com/anolilab/plainstatus/commit/30f5922fcf410122f7d02ce023303f9162622108))
+
+### Documentation
+
+* name the first page that runs on it ([#38](https://github.com/anolilab/plainstatus/issues/38)) ([2930562](https://github.com/anolilab/plainstatus/commit/2930562fe83fc984dcdc8dbe20934d2867edc198))
+
 ## [0.4.1](https://github.com/anolilab/plainstatus/compare/v0.4.0...v0.4.1) (2026-12-30)
 
 ### Bug Fixes
