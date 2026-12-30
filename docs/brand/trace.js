@@ -40,7 +40,14 @@ const boxesOf = (element, style, at) => {
         { fill: hex(style.borderLeftColor), height, width: left, x, y },
     ];
 
-    return [...boxes, ...lines.filter((line) => line.height && line.width).map((line) => ({ ...line, kind: "box", radius: 0 }))];
+    return [
+        ...boxes,
+        ...lines
+            .filter((line) => line.height && line.width)
+            .map((line) => {
+                return { ...line, kind: "box", radius: 0 };
+            }),
+    ];
 };
 
 // The lines a text is broken into. A character starts a new one when it stands lower than the one before.
@@ -72,24 +79,28 @@ const linesOf = (text, style, at) => {
 
     return lines
         .filter((line) => line.text.trim() !== "")
-        .map(({ text: words, top, x }) => ({
-            fill: hex(style.color),
-            font: style.fontFamily.split(",", 1)[0].replaceAll('"', ""),
-            kind: "text",
-            size: pixels(style.fontSize),
-            spacing: pixels(style.letterSpacing) || 0,
-            text: words.trimEnd(),
-            weight: style.fontWeight,
-            x,
-            y: top + ascent,
-        }));
+        .map(({ text: words, top, x }) => {
+            return {
+                fill: hex(style.color),
+                font: style.fontFamily.split(",", 1)[0].replaceAll('"', ""),
+                kind: "text",
+                size: pixels(style.fontSize),
+                spacing: pixels(style.letterSpacing) || 0,
+                text: words.trimEnd(),
+                weight: style.fontWeight,
+                x,
+                y: top + ascent,
+            };
+        });
 };
 
 // The boxes, texts and photos of a section in the order they are painted, measured from its corner.
-// eslint-disable-next-line no-unused-vars -- `pnpm pictures` calls it.
-function trace(section) {
+// eslint-disable-next-line unicorn/no-global-object-property-assignment -- `pnpm pictures` calls it.
+globalThis.trace = (section) => {
     const corner = section.getBoundingClientRect();
-    const at = ({ height, width, x, y }) => ({ height, width, x: x - corner.x, y: y - corner.y });
+    const at = ({ height, width, x, y }) => {
+        return { height, width, x: x - corner.x, y: y - corner.y };
+    };
 
     const shapesOf = (element) => {
         const style = getComputedStyle(element);
@@ -117,4 +128,4 @@ function trace(section) {
     };
 
     return { height: corner.height, shapes: shapesOf(section), width: corner.width };
-}
+};
