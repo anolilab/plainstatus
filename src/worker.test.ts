@@ -996,6 +996,26 @@ describe("a scheduled run", () => {
         log.mockRestore();
     });
 
+    it("leaves no timer behind, as Cloudflare counts the Durable Object as busy until it rings", async () => {
+        const signals: (AbortSignal | null | undefined)[] = [];
+        const watched = {
+            ...io,
+            fetch: async (address: string, init: RequestInit) => {
+                signals.push(init.signal);
+
+                return await io.fetch(address, init);
+            },
+        };
+
+        await tick(world.page, world.env, START, watched, { limit: createLimit(), timeout: 200 });
+        await new Promise((resolve) => {
+            setTimeout(resolve, 400);
+        });
+
+        expect(signals.length).toBeGreaterThan(1);
+        expect(signals.filter((signal) => signal?.aborted !== false)).toEqual([]);
+    });
+
     it("fails with what went wrong there, and does not run again for that", async () => {
         const { env, places } = cloudflare();
         const { scheduled } = createChecker([page()]);
