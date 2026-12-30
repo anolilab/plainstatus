@@ -4,22 +4,42 @@
 # This runs the workflow of the base branch and checks nothing out, so a pull request cannot run code of its own.
 "on": # zizmor: ignore[dangerous-triggers]
     "pull_request_target":
-        "types":
-            -   "opened"
-            -   "reopened"
-            -   "edited"
-            -   "synchronize"
+        "types": ["opened", "reopened", "edited", "synchronize"]
 
-"permissions":
-    "contents": "read"
+"permissions": {}
+
+"concurrency":
+    "group": "${{ github.workflow }}-${{ github.event.pull_request.number }}"
+    "cancel-in-progress": true
 
 "jobs":
     "semantic-pull-request":
         "name": "Semantic Pull Request"
+        "runs-on": "ubuntu-latest"
+        "timeout-minutes": 10
         "permissions":
-            "contents": "read"
-            "pull-requests": "write" # to analyze PRs (amannn/action-semantic-pull-request)
-            "statuses": "write" # to mark status of analyzed PR (amannn/action-semantic-pull-request)
-        "uses": "anolilab/workflows/.github/workflows/semantic-pull-request.yml@a6f8280e6147c74839df10d2cd9927312032cf47" # v26.1.2
-        "with":
-            "target-repo": "anolilab/plainstatus"
+            "pull-requests": "read" # to read the title
+            "statuses": "write" # to mark the status of the pull request
+        "steps":
+            -   "name": "Harden Runner"
+                "uses": "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+                "with":
+                    "egress-policy": "audit"
+
+            -   "name": "Validate PR title"
+                "uses": "amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5" # v6.1.4
+                "env":
+                    "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
+                "with":
+                    "types": |
+                        build
+                        chore
+                        ci
+                        docs
+                        feat
+                        fix
+                        perf
+                        refactor
+                        revert
+                        style
+                        test

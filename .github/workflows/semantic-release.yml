@@ -49,7 +49,7 @@
                     "wait-interval": 30 # seconds
                     "running-workflow-name": "Semantic Release" # wait for all other checks to complete
                     "allowed-conclusions": "success,neutral,skipped" # all other checks must pass, being cancelled is not sufficient
-                    "ignore-checks": "Semantic Pull Request / Semantic Pull Request" # about the title of a pull request, not about this commit
+                    "ignore-checks": "Semantic Pull Request" # about the title of a pull request, not about this commit
 
             -   "name": "Git checkout"
                 "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
