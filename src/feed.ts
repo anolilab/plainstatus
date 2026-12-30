@@ -35,7 +35,9 @@ const whenOf = (page: ResolvedPage, post: Post, now: number): string => {
         return post.endsAt === null ? `${time(post.startsAt)}. ${texts.end_unknown()}` : `${time(post.startsAt)} ${texts.to()} ${time(post.endsAt)}.`;
     }
 
-    return `${time(post.startsAt)}, ${isOver(post, now) ? durationIn(page.language, minutesOf(post, now)) : texts.still_open()}.`;
+    const weight = post.weight ? `${texts[`weight_${post.weight}`]()}: ` : "";
+
+    return `${weight}${time(post.startsAt)}, ${isOver(post, now) ? durationIn(page.language, minutesOf(post, now)) : texts.still_open()}.`;
 };
 
 /** Links lead to the archive: it holds every post for ever, the first page only the last 90 days. */

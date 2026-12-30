@@ -11,3 +11,9 @@ body:
       attributes:
           label: "Parts"
           description: "Names or ids, with commas. May stay empty."
+    - type: "dropdown"
+      attributes:
+          label: "How bad"
+          description: "An outage makes the page red. A note stands below the big sentence, which still says that all works."
+          options: ["Note", "Problem", "Outage"]
+          default: 1

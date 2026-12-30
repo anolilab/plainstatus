@@ -35,7 +35,7 @@ describe.each(Object.keys(TEXTS))("the texts in %s", (language) => {
 
 it("no heading of an issue form is taken for another one", () => {
     const headings = Object.values(TEXTS).flatMap((texts) =>
-        (["ends", "parts", "starts", "text"] as const).map((field) => {
+        (["ends", "parts", "starts", "text", "weight"] as const).map((field) => {
             return { field, name: texts[`form_${field}`]().toLowerCase() };
         }),
     );

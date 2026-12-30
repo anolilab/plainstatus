@@ -11,6 +11,7 @@ checked. Made with [plainstatus](https://github.com/anolilab/plainstatus).
 | Comment on it | An update |
 | Close it | It is over |
 | Close it as "not planned" | Nothing: the post is taken back |
+| Choose "How bad" in "Problem" | An outage is red. A note stands below, while all works |
 | Open "Planned work" | It is announced, and no alarm goes off while it lasts |
 
 Press "Watch" on this repository, so GitHub tells you when something opens, also on your phone.

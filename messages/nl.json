@@ -26,6 +26,7 @@
     "form_parts": "Onderdelen",
     "form_starts": "Begin",
     "form_text": "Wat er gebeurt",
+    "form_weight": "Hoe erg",
     "found_by_checks": "Dit hebben onze controles gevonden. Niemand heeft er nog iets over geschreven.",
     "happened": "Wat er is gebeurd",
     "how_answer": "We controleren elk onderdeel één keer per minuut. Eén mislukte controle verandert niets: een onderdeel ligt eruit na drie slechte minuten op rij en werkt weer na drie goede. Een kort probleem, of een dat maar een paar mensen hebben, staat hier niet. Als we niet kunnen controleren, zegt deze pagina dat.",
@@ -71,6 +72,9 @@
     "still_open": "nog open",
     "to": "tot",
     "until": "Tot {time}.",
+    "weight_note": "Opmerking",
+    "weight_outage": "Storing",
+    "weight_problem": "Probleem",
     "works": "{name} werkt.",
     "written_at": "Geschreven: {time}."
 }

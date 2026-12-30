@@ -211,6 +211,38 @@ describe("the feed", () => {
 
 const HIDDEN = /secret.job/iu;
 
+describe("how bad it is", () => {
+    const withWord = (word: string, over: Partial<IssueAnswer> = {}) => issue({ body: `### What happens\n\nIt is slow.\n\n### How bad\n\n${word}`, ...over });
+
+    it.each([
+        ["Note", "note"],
+        ["Outage", "outage"],
+        ["ausfall", "outage"],
+        ["Problem", undefined],
+        ["_No response_", undefined],
+    ])("%s", (word, weight) => {
+        const { mistakes, posts } = postsFrom(page, [withWord(word)], []);
+
+        expect(mistakes).toEqual([]);
+        expect(posts[0]?.weight).toBe(weight);
+        expect(posts[0]?.updates.map(({ text }) => text)).toEqual(["It is slow."]);
+    });
+
+    it("is a problem when nobody knows the word, and the author is told", () => {
+        const { mistakes, posts } = postsFrom(page, [withWord("Terrible\n\n### Parts\n\nMars")], []);
+
+        expect(posts).toMatchObject([{ kind: "problem" }]);
+        expect(posts[0]).not.toHaveProperty("weight");
+        expect(mistakes).toEqual(['#1 "Slow" is on the page, but no part is called "Mars", and "Terrible" is neither a note, a problem nor an outage.']);
+    });
+
+    it("stands in the feed", () => {
+        const { posts } = postsFrom(page, [withWord("Outage")], []);
+
+        expect(feedOf(page, posts, NOW)).toContain("Outage: 30 December 2026 at 11:00 CET, still open.");
+    });
+});
+
 it("the built page does not name a hidden part, whatever a post says", () => {
     const [first, ...others] = page.parts;
     const withHidden = { ...page, answer: "", parts: first ? [{ ...first, hidden: true, id: "secret-job", name: "Secret job" }, ...others, first] : [] };

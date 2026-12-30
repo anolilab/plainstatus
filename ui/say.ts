@@ -1,7 +1,7 @@
 /** The one sentence at the top. Pure, so every case has a test. */
 import { DAY, DAYS_SHOWN, SILENT_AFTER } from "../src/limits.ts";
 import type { Post } from "../src/page.ts";
-import { isOver, minutesOf } from "../src/page.ts";
+import { isOver, isProblem, minutesOf } from "../src/page.ts";
 import { isPlannedAt } from "../src/planned.ts";
 import type { PublicState, PublicStatus } from "../src/rules.ts";
 import type { LivePart } from "./live.ts";
@@ -96,7 +96,7 @@ const lastBadDay = (parts: LivePart[]): { day: string; minutes: number } | undef
 };
 
 const historyOf = ({ clock, data, now, texts }: Scene, parts: LivePart[]): string | undefined => {
-    const post = data.posts.find((entry) => entry.kind === "problem" && isOver(entry, now));
+    const post = data.posts.find((entry) => isProblem(entry) && isOver(entry, now));
     const found = lastBadDay(parts);
 
     if (found && (post?.endsAt ?? "").slice(0, 10) < found.day) {
@@ -148,7 +148,7 @@ const fromPost = (scene: Scene, post: Post, answer: Answer): Said => {
     const { clock, texts } = scene;
     const [newest] = post.updates;
     const written = newest ? texts.written_at({ time: clock.moment(newest.at) }) : "";
-    const isDown = typeof answer === "object" && answer.parts.some(({ state }) => state === "down");
+    const isDown = post.weight === "outage" || (typeof answer === "object" && answer.parts.some(({ state }) => state === "down"));
 
     return {
         detail: [written, besidePost(scene, post, answer)].filter(Boolean).join(" "),
@@ -209,7 +209,7 @@ export const say = (answer: Answer, scene: Scene): Said => {
         return { detail: texts.offline_hint(), title: texts.offline(), tone: "unknown" };
     }
 
-    const open = data.posts.find((post) => post.kind === "problem" && !isOver(post, now));
+    const open = data.posts.find((post) => isProblem(post) && !isOver(post, now));
 
     if (open) {
         return fromPost(scene, open, answer);

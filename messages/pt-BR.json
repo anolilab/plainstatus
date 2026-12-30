@@ -26,6 +26,7 @@
     "form_parts": "Partes",
     "form_starts": "Início",
     "form_text": "O que acontece",
+    "form_weight": "Gravidade",
     "found_by_checks": "Nossas verificações encontraram isto. Ninguém escreveu sobre isso ainda.",
     "happened": "O que aconteceu",
     "how_answer": "Consultamos cada parte uma vez por minuto. Uma verificação com falha não muda nada: uma parte está fora do ar depois de três minutos ruins seguidos e volta a funcionar depois de três bons. Um problema curto, ou que só algumas pessoas têm, não aparece aqui. Quando não conseguimos verificar, esta página avisa.",
@@ -71,6 +72,9 @@
     "still_open": "ainda aberto",
     "to": "até",
     "until": "Até {time}.",
+    "weight_note": "Nota",
+    "weight_outage": "Falha",
+    "weight_problem": "Problema",
     "works": "{name} funciona.",
     "written_at": "Escrito: {time}."
 }

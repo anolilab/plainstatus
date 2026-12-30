@@ -104,6 +104,10 @@ const OPEN = issue(
     32,
     null,
 );
+const NOTE = {
+    body: "### What happens\n\nYour mail provider holds some letters back. Look into the spam folder.\n\n### How bad\n\nNote",
+    title: "E-mails to one provider arrive late",
+};
 const COMMENTS: CommentAnswer[] = [
     {
         body: "We found it. One model provider answers slowly. Other models work, so pick another one in the chat until this is over.",
@@ -146,6 +150,7 @@ const answer = (states: States, { checkedAt = ago(0), days = 90, from = PARTS }:
 const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: CommentAnswer[]; issues: IssueAnswer[]; language?: Language; parts?: Parts }> = {
     down: { answer: answer({ documents: "down" }), issues: PAST },
     groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
+    note: { answer: answer({}), issues: [{ ...OPEN, ...NOTE }, ...PAST] },
     new: { answer: answer({}, { days: 5 }), issues: [] },
     planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },
     silent: { issues: PAST },

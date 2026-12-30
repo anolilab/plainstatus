@@ -26,6 +26,7 @@
     "form_parts": "Teile",
     "form_starts": "Beginn",
     "form_text": "Was passiert",
+    "form_weight": "Wie schlimm",
     "found_by_checks": "Das haben unsere Prüfungen gefunden. Noch hat niemand etwas dazu geschrieben.",
     "happened": "Was war",
     "how_answer": "Wir fragen jeden Teil einmal in der Minute ab. Eine fehlgeschlagene Prüfung ändert nichts: Ein Teil gilt nach drei schlechten Minuten hintereinander als ausgefallen und nach drei guten wieder als in Ordnung. Ein kurzes Problem oder eines, das nur wenige haben, steht hier nicht. Wenn wir nicht prüfen können, sagt diese Seite das.",
@@ -71,6 +72,9 @@
     "still_open": "noch offen",
     "to": "bis",
     "until": "Bis {time}.",
+    "weight_note": "Hinweis",
+    "weight_outage": "Ausfall",
+    "weight_problem": "Problem",
     "works": "{name} funktioniert.",
     "written_at": "Geschrieben um {time}."
 }

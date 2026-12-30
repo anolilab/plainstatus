@@ -26,6 +26,7 @@
     "form_parts": "Parti",
     "form_starts": "Inizio",
     "form_text": "Cosa succede",
+    "form_weight": "Gravità",
     "found_by_checks": "Lo hanno rilevato i nostri controlli. Nessuno ne ha ancora scritto.",
     "happened": "Cosa è successo",
     "how_answer": "Interroghiamo ogni parte una volta al minuto. Un controllo fallito non cambia nulla: una parte non funziona dopo tre minuti negativi di fila e torna a funzionare dopo tre positivi. Un problema breve, o che riguarda solo poche persone, qui non compare. Quando non possiamo controllare, questa pagina lo dice.",
@@ -71,6 +72,9 @@
     "still_open": "ancora aperto",
     "to": "–",
     "until": "Fine: {time}.",
+    "weight_note": "Nota",
+    "weight_outage": "Guasto",
+    "weight_problem": "Problema",
     "works": "{name} funziona.",
     "written_at": "Scritto: {time}."
 }

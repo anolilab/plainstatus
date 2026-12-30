@@ -26,6 +26,7 @@
     "form_parts": "Części",
     "form_starts": "Początek",
     "form_text": "Co się dzieje",
+    "form_weight": "Jak poważne",
     "found_by_checks": "Wykryły to nasze testy. Nikt jeszcze o tym nie napisał.",
     "happened": "Co się wydarzyło",
     "how_answer": "Każdą część sprawdzamy raz na minutę. Jeden nieudany test niczego nie zmienia: część nie działa po trzech złych minutach z rzędu, a działa znowu po trzech dobrych. Krótkiego problemu albo takiego, który dotyczy tylko kilku osób, tu nie widać. Gdy nie możemy sprawdzać, ta strona o tym mówi.",
@@ -71,6 +72,9 @@
     "still_open": "nadal trwa",
     "to": "–",
     "until": "Do {time}.",
+    "weight_note": "Informacja",
+    "weight_outage": "Awaria",
+    "weight_problem": "Problem",
     "works": "{name} działa.",
     "written_at": "Napisano: {time}."
 }
