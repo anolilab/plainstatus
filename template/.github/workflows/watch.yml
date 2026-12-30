@@ -1,0 +1,36 @@
+name: "Watch"
+
+# Looks from outside Cloudflare whether the checks still run, and opens an issue for you when they do not. It is not published on the page.
+on:
+    schedule:
+        - cron: "17 * * * *"
+    workflow_dispatch:
+
+permissions:
+    actions: "write"
+    contents: "read"
+    issues: "write"
+
+concurrency:
+    group: "watch"
+    cancel-in-progress: false
+
+jobs:
+    watch:
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 10
+        env:
+            GITHUB_TOKEN: "${{ github.token }}"
+        steps:
+            - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce" # v7.2.0
+              with:
+                  node-version: "24"
+            - run: "npm ci"
+            - run: "npx plainstatus watch"
+            - name: "Stay switched on"
+              # GitHub switches a schedule off after 60 days without a change in the repository.
+              if: "always()"
+              run: "gh api --method PUT \"repos/$GITHUB_REPOSITORY/actions/workflows/watch.yml/enable\""

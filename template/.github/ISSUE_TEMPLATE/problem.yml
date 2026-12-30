@@ -1,0 +1,13 @@
+name: "Problem"
+description: "Something does not work. Close the issue when it is over."
+body:
+    - type: "textarea"
+        attributes:
+            label: "What happens"
+            description: "Say what people notice and what they can do. Add comments as you learn more: each one is an update on the page."
+        validations:
+            required: true
+    - type: "input"
+        attributes:
+            label: "Parts"
+            description: "Names or ids, with commas. May stay empty."

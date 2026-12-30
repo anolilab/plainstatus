@@ -1,4 +1,4 @@
-/** The built page in a real browser, against the demo: `pnpm test:browser`. `SHOTS=<folder>` keeps a picture of each. */
+/** The built page in a real browser, against the demo: `pnpm test:browser`. `ENGINE=firefox` or `webkit` for the others, `SHOTS=<folder>` for pictures. */
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -6,15 +6,17 @@ import { join } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Browser } from "playwright";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DEMO = "http://localhost:4321";
+const ENGINES = { chromium, firefox, webkit };
+const ENGINE = (process.env["ENGINE"] ?? "chromium") as keyof typeof ENGINES;
 const running = {} as { browser: Browser; demo: ChildProcess };
 
 beforeAll(async () => {
     running.demo = spawn(process.execPath, [join(import.meta.dirname, "../scripts/demo.ts")], { stdio: ["ignore", "pipe", "inherit"] });
-    running.browser = await chromium.launch();
+    running.browser = await ENGINES[ENGINE].launch();
 
     // It says its address when it listens.
     if (running.demo.stdout) {
@@ -112,7 +114,7 @@ describe("the page", () => {
             expect(page.url()).toContain("#post-3");
 
             await page.mouse.move(5, 5);
-            expect(await card.count()).toBe(0);
+            await expect.poll(async () => await card.count()).toBe(0);
             await context.close();
         });
 
@@ -122,10 +124,11 @@ describe("the page", () => {
             await day.focus();
             await page.keyboard.press("Enter");
             expect(await day.getAttribute("aria-expanded")).toBe("true");
-            await page.keyboard.press("Tab");
+            // Safari steps over links unless the key is held with Option.
+            await page.keyboard.press(ENGINE === "webkit" ? "Alt+Tab" : "Tab");
             expect(await card.locator("a:focus").count()).toBe(1);
             await page.keyboard.press("Escape");
-            expect(await card.count()).toBe(0);
+            await expect.poll(async () => await card.count()).toBe(0);
             await context.close();
         });
 
@@ -141,8 +144,9 @@ describe("the page", () => {
                 await page.screenshot({ path: join(process.env["SHOTS"], "day-320.png") });
             }
 
-            await page.touchscreen.tap(160, 60);
-            expect(await card.count()).toBe(0);
+            // Far from any link: Safari takes the nearest one for a finger.
+            await page.touchscreen.tap(160, 90);
+            await expect.poll(async () => await card.count()).toBe(0);
             await context.close();
         });
     });
@@ -197,14 +201,21 @@ describe("the page", () => {
     });
 
     it("says what to do with the feed, and copies its address", async () => {
-        const context = await running.browser.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { height: 800, width: 390 } });
+        const context = await running.browser.newContext({
+            // Only Chromium lets a test read what was copied.
+            permissions: ENGINE === "chromium" ? ["clipboard-read", "clipboard-write"] : [],
+            viewport: { height: 800, width: 390 },
+        });
         const page = await context.newPage();
 
         await page.goto(`${DEMO}/works/`);
         await page.getByRole("button", { name: "Follow the feed" }).click();
         await page.getByRole("dialog").getByRole("button", { name: "Copy" }).first().click();
 
-        expect(await page.evaluate("navigator.clipboard.readText()")).toBe(`${DEMO}/works/feed.xml`);
+        if (ENGINE === "chromium") {
+            expect(await page.evaluate("navigator.clipboard.readText()")).toBe(`${DEMO}/works/feed.xml`);
+        }
+
         expect(await page.getByRole("dialog").getByText("Copied").isVisible()).toBe(true);
         expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
 

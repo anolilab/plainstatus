@@ -1,0 +1,24 @@
+name: "Planned work"
+description: "Announced on the page. The checks raise no alarm while it lasts."
+body:
+    - type: "input"
+        attributes:
+            label: "Starts"
+            description: "On the clocks of your configuration's time zone."
+            placeholder: "2027-01-03 06:00"
+        validations:
+            required: true
+    - type: "input"
+        attributes:
+            label: "Ends"
+            description: "Empty when you do not know it yet. The work then lasts until you close the issue."
+            placeholder: "2027-01-03 07:00"
+    - type: "input"
+        attributes:
+            label: "Parts"
+            description: "Names or ids, with commas. Empty: all of them."
+    - type: "textarea"
+        attributes:
+            label: "What happens"
+        validations:
+            required: true

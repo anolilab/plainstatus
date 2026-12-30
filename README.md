@@ -12,6 +12,15 @@ An honest status page, for free.
 - **The page lives somewhere else** than the checks (GitHub Pages), so it stays up when they do not. When the checks fall silent, it says so.
 - **Planned work is no outage.** Announce it, and no alarm goes off while it lasts.
 
+## Start
+
+```bash
+npx @anolilab/plainstatus init my-status
+```
+
+It asks five questions and writes everything: the configuration, the Worker, the workflows, the issue forms, and a README with the next steps. You need a
+Cloudflare account (the free plan) and a public GitHub repository.
+
 ## Write down what to check
 
 ```ts
@@ -39,23 +48,12 @@ export default definePage({
 });
 ```
 
-```ts
-// worker.ts
-import { createChecker } from "@anolilab/plainstatus/worker";
-
-import page from "./status.config";
-
-export default createChecker([page]); // one checker can serve several pages
-```
-
-The Worker needs a D1 database named `DB` with the table in [`migrations`](migrations), and a schedule of one minute. [`example`](example) has both.
-
 It answers `GET /example.json`: state words, times and minutes per day. Never an address, a status code or an error.
 
 ## The page
 
 `npx plainstatus build` reads the issues and writes a folder of plain files: the page, an archive, an Atom feed and what is planned. The
-[workflow](example/.github/workflows/page.yml) does it on every change of an issue and publishes the folder on GitHub Pages.
+[workflow](template/.github/workflows/page.yml) does it on every change of an issue and publishes the folder on GitHub Pages.
 
 - The posts are in the HTML, so the page says something before any script runs. The script (16 KB) then asks your checker each minute, and nobody else.
 - Tap, point at or tab to a day to see what was wrong and for how long, with a link to the post.
@@ -71,7 +69,7 @@ It answers `GET /example.json`: state words, times and minutes per day. Never an
 | Comment on it | An update, newest first |
 | Close it | It is over, with how long it took |
 | Close it as "not planned" | Nothing: the post is taken back |
-| Use the form [Planned work](example/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over |
+| Use the form [Planned work](template/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over |
 
 Links, `**bold**` and `` `code` `` are formatted, everything else stays text. A form with a time nobody can read is left out, and the workflow fails, so
 GitHub tells you.
@@ -90,11 +88,23 @@ GitHub tells you.
 ## Posts that open by themselves
 
 Create a GitHub App with *Issues: read and write* and nothing else, and install it on the page's repository only. Then set two Worker secrets:
-`GITHUB_APP_ID`, and `GITHUB_PRIVATE_KEY` with the key file as GitHub gives it. Without them it checks and posts nothing.
+`GITHUB_APP_ID`, and `GITHUB_PRIVATE_KEY` with the key file as GitHub gives it. The README that `init` writes has a link to the form, filled in. Without the
+App it checks and posts nothing.
+
+## It tells you
+
+```text
+webhook: { format: "slack", url: secret("WEBHOOK_URL") }, // or "discord", "text", "json"
+```
+
+One message when something is down, after three failed minutes, and one when it is over.
+
+**And when the checks themselves stop?** Once an hour a GitHub workflow looks whether they still run, and opens an issue for you when they do not. It is
+not on the page.
 
 ## What it costs
 
-It is made for Cloudflare's free plan: up to 22 parts for one page, limited by the 50 outside calls a run may make. Whether a run also stays within the 10
+It is made for Cloudflare's free plan: up to 21 parts for one page, limited by the 50 outside calls a run may make. Whether a run also stays within the 10
 milliseconds of computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
 
 ## What it will not do

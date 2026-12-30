@@ -19,7 +19,7 @@ const play = (rows: Record<string, string>, canPost = true, planned: Planned[] =
     for (let minute = 0; minute < length; minute++) {
         const readings = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, READINGS[row[minute] ?? "-"]]));
 
-        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), { canPost, now: at(minute), planned, readings }));
+        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), { canPost, canTell: false, now: at(minute), planned, readings }));
     }
 
     return states;
@@ -53,7 +53,9 @@ describe("a part", () => {
     it("leaves the state when it leaves the configuration", () => {
         const before = play({ api: "www", site: "www" }).at(-1) ?? EMPTY_STATE;
 
-        expect(nextState(before, ["site"], { canPost: true, now: at(3), planned: [], readings: { site: "works" } })).toMatchObject({ parts: [{ id: "site" }] });
+        expect(nextState(before, ["site"], { canPost: true, canTell: false, now: at(3), planned: [], readings: { site: "works" } })).toMatchObject({
+            parts: [{ id: "site" }],
+        });
     });
 });
 
@@ -135,7 +137,13 @@ describe("the public answer", () => {
         let state: PageState = play({ site: "www" }).at(-1) ?? EMPTY_STATE;
 
         for (let day = 1; day <= 95; day++) {
-            state = nextState(state, ["site"], { canPost: true, now: START + day * 24 * 60 * MINUTE, planned: [], readings: { site: "works" } });
+            state = nextState(state, ["site"], {
+                canPost: true,
+                canTell: false,
+                now: START + day * 24 * 60 * MINUTE,
+                planned: [],
+                readings: { site: "works" },
+            });
         }
 
         expect(state.days["site"]).toHaveLength(90);

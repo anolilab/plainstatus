@@ -29,7 +29,7 @@ export interface GitHubApp {
 export const appOf = ({ GITHUB_APP_ID: id, GITHUB_PRIVATE_KEY: privateKey }: Record<string, unknown>, repo: string | undefined): GitHubApp | undefined =>
     typeof id === "string" && typeof privateKey === "string" && id && privateKey && repo ? { id, privateKey, repo } : undefined;
 
-const readableTime = ({ language = "en", timeZone = "UTC" }: PageConfig, time: number): string =>
+export const readableTime = ({ language = "en", timeZone = "UTC" }: PageConfig, time: number): string =>
     new Date(time).toLocaleString(language === "en" ? "en-GB" : language, {
         day: "numeric",
         hour: "2-digit",
@@ -43,15 +43,23 @@ const readableTime = ({ language = "en", timeZone = "UTC" }: PageConfig, time: n
 const markerOf = ({ parts, startedAt }: Incident): string => `<!-- plainstatus:${String(startedAt)} ${parts.join(",")} -->`;
 const markerStart = ({ startedAt }: Incident): string => `<!-- plainstatus:${String(startedAt)} `;
 
-const textOf = (page: PageConfig, incident: Incident): { body: string; title: string } => {
+export const titleOf = (page: PageConfig, incident: Incident): string => {
     const { post } = TEXTS[page.language ?? "en"];
     const parts = page.parts.filter(({ id }) => incident.parts.includes(id));
     const [only] = parts;
-    const names = parts.map(({ name }) => name).join(", ");
+
+    return only && parts.length === 1 ? (only.problem ?? post.one(only.name)) : post.several(page.name);
+};
+
+const textOf = (page: PageConfig, incident: Incident): { body: string; title: string } => {
+    const names = page.parts
+        .filter(({ id }) => incident.parts.includes(id))
+        .map(({ name }) => name)
+        .join(", ");
 
     return {
-        body: `${post.body(readableTime(page, incident.startedAt), names)}\n\n${markerOf(incident)}`,
-        title: only && parts.length === 1 ? (only.problem ?? post.one(only.name)) : post.several(page.name),
+        body: `${TEXTS[page.language ?? "en"].post.body(readableTime(page, incident.startedAt), names)}\n\n${markerOf(incident)}`,
+        title: titleOf(page, incident),
     };
 };
 

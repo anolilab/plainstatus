@@ -5,14 +5,18 @@ import type { PageConfig } from "./config.ts";
 import type { Planned } from "./planned.ts";
 import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
-import type { PageState } from "./rules.ts";
+import type { Incident, PageState } from "./rules.ts";
 import { EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
+import { sendMessage } from "./webhook.ts";
 
 export interface CheckerEnv extends Record<string, unknown> {
     DB: D1Database;
 }
 
-/** Cloudflare's free plan gives a run 50 calls to the outside: two tries a part, one look elsewhere, one at what is planned and four calls to GitHub a page. */
+/**
+ * Cloudflare's free plan gives a run 50 calls to the outside: two tries a part, one look elsewhere, one at what is planned, one message and
+ * four calls to GitHub a page.
+ */
 const CALLS = 50;
 
 /** What the page says is planned. When it cannot be read, what was known before stays: work does not turn into an outage because the page is slow. */
@@ -34,6 +38,24 @@ const askPlanned = async (page: PageConfig, known: Planned[], io: Io, now: numbe
     }
 };
 
+/** One row per page, with everything that is kept about it (`PageState`). `minute` is the last one that was checked. */
+const TABLE = "CREATE TABLE IF NOT EXISTS page (id TEXT PRIMARY KEY, minute INTEGER NOT NULL, state TEXT NOT NULL)";
+
+/** Makes the table when it is missed, so that nobody has to. */
+const withTable = async <T>(db: D1Database, run: () => Promise<T>): Promise<T> => {
+    try {
+        return await run();
+    } catch (error) {
+        if (!(error instanceof Error && error.message.includes("no such table"))) {
+            throw error;
+        }
+
+        await db.prepare(TABLE).run();
+
+        return await run();
+    }
+};
+
 const save = async (db: D1Database, page: string, minute: number, state: PageState): Promise<boolean> => {
     // A run that hung until the next one began keeps nothing, or it would put an older state over a newer one.
     const { meta } = await db.prepare("UPDATE page SET state = ? WHERE id = ? AND minute = ?").bind(JSON.stringify(state), page, minute).run();
@@ -45,12 +67,16 @@ const save = async (db: D1Database, page: string, minute: number, state: PageSta
 export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: Io, limits: { limit: Limit; timeout: number }): Promise<void> => {
     const minute = Math.floor(now / 60_000);
     // Takes the minute and reads the state in one step. No row: this minute was delivered twice.
-    const row = await env.DB.prepare(
-        `INSERT INTO page (id, minute, state) VALUES (?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET minute = excluded.minute WHERE excluded.minute > page.minute RETURNING state`,
-    )
-        .bind(page.id, minute, JSON.stringify(EMPTY_STATE))
-        .first<{ state: string }>();
+    const row = await withTable(
+        env.DB,
+        async () =>
+            await env.DB.prepare(
+                `INSERT INTO page (id, minute, state) VALUES (?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET minute = excluded.minute WHERE excluded.minute > page.minute RETURNING state`,
+            )
+                .bind(page.id, minute, JSON.stringify(EMPTY_STATE))
+                .first<{ state: string }>(),
+    );
 
     if (!row) {
         return;
@@ -65,22 +91,40 @@ export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: I
     const state = nextState(
         before,
         page.parts.map(({ id }) => id),
-        { canPost: app !== undefined, now, planned, readings },
+        { canPost: app !== undefined, canTell: page.webhook !== undefined, now, planned, readings },
     );
 
-    const isKept = await save(env.DB, page.id, minute, state);
+    if (!(await save(env.DB, page.id, minute, state))) {
+        return;
+    }
 
-    if (app && isKept) {
-        await updatePosts(app, page, state.incidents, io.fetch, async (changed) => {
-            const incidents = state.incidents.map((incident) => (incident.startedAt === changed.startedAt ? changed : incident));
+    let { incidents } = state;
+    const keep = async (changed: Incident): Promise<void> => {
+        incidents = incidents.map((incident) => (incident.startedAt === changed.startedAt ? changed : incident));
 
-            await save(env.DB, page.id, minute, { ...state, incidents });
-        });
+        await save(env.DB, page.id, minute, { ...state, incidents });
+    };
+    const errors: unknown[] = [];
+
+    // One after the other, as both write the same row. A chat that does not answer must not keep the post back.
+    for (const inform of [
+        async () => await sendMessage(page, env, incidents, io.fetch, keep),
+        async () => await (app && updatePosts(app, page, incidents, io.fetch, keep)),
+    ]) {
+        try {
+            await inform();
+        } catch (error) {
+            errors.push(error);
+        }
+    }
+
+    if (errors.length > 0) {
+        throw errors.length === 1 ? errors[0] : new AggregateError(errors, "Neither the message nor the post went out");
     }
 };
 
 export const readStatus = async (page: PageConfig, db: D1Database, now: number): Promise<ReturnType<typeof publicStatus>> => {
-    const row = await db.prepare("SELECT state FROM page WHERE id = ?").bind(page.id).first<{ state: string }>();
+    const row = await withTable(db, async () => await db.prepare("SELECT state FROM page WHERE id = ?").bind(page.id).first<{ state: string }>());
 
     return publicStatus(page.parts, { ...EMPTY_STATE, ...(row && (JSON.parse(row.state) as Partial<PageState>)) }, now);
 };
@@ -98,7 +142,7 @@ const io: Io = {
 export const createChecker = (pages: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
     const parts = pages.flatMap((page) => page.parts).length;
 
-    if (parts * 2 + pages.length * 6 > CALLS) {
+    if (parts * 2 + pages.length * 7 > CALLS) {
         throw new Error(`${String(parts)} parts on ${String(pages.length)} pages are too many for one checker. Deploy a second one.`);
     }
 

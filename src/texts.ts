@@ -49,6 +49,10 @@ const en = {
     isDown: (name: string) => `${name} does not work.`,
     lastCheck: "Last check",
     lastProblem: (day: string, duration: string) => `Last problem: ${day}, ${duration}.`,
+    message: {
+        down: (name: string, title: string, since: string) => `${name}: ${title}. Since ${since}.`,
+        over: (name: string, title: string, since: string, duration: string) => `${name} works again since ${since}, after ${duration}. It was: ${title}.`,
+    },
     noProblem: "No problem",
     noProblemFound: "Our checks find no problem right now.",
     noProblemSince: (day: string) => `No problem since we started to check on ${day}.`,
@@ -118,6 +122,10 @@ const de: Texts = {
     isDown: (name) => `${name} funktioniert nicht.`,
     lastCheck: "Letzte Prüfung",
     lastProblem: (day, duration) => `Letztes Problem: ${day}, ${duration}.`,
+    message: {
+        down: (name, title, since) => `${name}: ${title}. Seit ${since}.`,
+        over: (name, title, since, duration) => `${name} funktioniert wieder seit ${since}, nach ${duration}. Es war: ${title}.`,
+    },
     noProblem: "Kein Problem",
     noProblemFound: "Unsere Prüfungen finden gerade kein Problem.",
     noProblemSince: (day) => `Kein Problem, seit wir am ${day} mit dem Prüfen begonnen haben.`,

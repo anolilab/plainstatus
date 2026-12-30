@@ -1,13 +1,11 @@
 /** Whole minutes against a real D1 in workerd, with a stand-in for the network. */
 import { generateKeyPairSync, verify } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLimit, timeoutFor, USER_AGENT } from "./checks.ts";
-import type { PageConfig } from "./config.ts";
+import type { PageConfig, Webhook } from "./config.ts";
 import { custom, http, secret, worker } from "./config.ts";
 import type { CheckerEnv } from "./worker.ts";
 import { readStatus, tick } from "./worker.ts";
@@ -126,10 +124,6 @@ const down = (): Response => new Response("secret stack trace", { status: 500 })
 beforeAll(async () => {
     world.runtime = new Miniflare(convertV4MiniflareOptions({ d1Databases: ["DB"], modules: true, script: "export default { fetch: () => new Response() }" }));
     world.db = (await world.runtime.getD1Database("DB")) as unknown as D1Database;
-
-    const schema = readFileSync(join(import.meta.dirname, "../migrations/0001_page.sql"), "utf8").replaceAll(/^--.*$/gmu, "");
-
-    await world.db.prepare(schema).run();
 });
 
 afterAll(async () => {
@@ -137,7 +131,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-    await world.db.prepare("DELETE FROM page").run();
+    // The checker makes it again.
+    await world.db.prepare("DROP TABLE IF EXISTS page").run();
     world.answers = { [BACKEND]: healthy, [GATEWAY]: healthy, [OUTSIDE]: healthy, [SITE]: healthy };
     world.issues = [];
     world.calls = [];
@@ -378,6 +373,76 @@ describe("a minute", () => {
             { checked: 8, day: "2026-12-30", down: 0, slow: 0 },
             { checked: 2, day: "2026-12-31", down: 0, slow: 0 },
         ]);
+    });
+});
+
+describe("a message", () => {
+    const told: { body: string; type: string | null }[] = [];
+    const listen = (format: Webhook["format"]): void => {
+        told.length = 0;
+        world.page.webhook = { format, url: secret("WEBHOOK_URL") };
+        world.env["WEBHOOK_URL"] = "https://chat.example/secret-path";
+        world.env["DOCUMENTS"] = service(down);
+        delete world.env["GITHUB_APP_ID"];
+    };
+    const withChat = (answer: () => Response): typeof io => {
+        return {
+            ...io,
+            fetch: async (address, init) => {
+                if (address === "https://chat.example/secret-path") {
+                    told.push({ body: init.body as string, type: new Headers(init.headers).get("content-type") });
+
+                    return answer();
+                }
+
+                return await io.fetch(address, init);
+            },
+        };
+    };
+    const pass = async (from: number, to: number, answer: () => Response = healthy): Promise<void> => {
+        for (let minute = from; minute < to; minute++) {
+            await tick(world.page, world.env, START + minute * MINUTE, withChat(answer), LIMITS);
+        }
+    };
+
+    it("goes out once when it is down, and once when it is over", async () => {
+        listen("slack");
+        await pass(0, 6);
+        expect(told.map(({ body }) => JSON.parse(body) as unknown)).toEqual([
+            { text: "Example: Documents cannot be read. Since 30 December at 23:50 UTC. https://status.example" },
+        ]);
+
+        world.env["DOCUMENTS"] = service(healthy);
+        await pass(6, 12);
+        expect(told).toHaveLength(2);
+        expect(told[1]?.body).toContain("Example works again since 30 December at 23:56 UTC, after 6\u{A0}minutes. It was: Documents cannot be read.");
+    });
+
+    it.each([
+        ["discord", '{"allowed_mentions":{"parse":[]},"content":"Example: ', "application/json"],
+        ["json", '{"endedAt":null,"page":"example","parts":["documents"],"startedAt":"2026-12-30T23:50:00.000Z","state":"down","text":"', "application/json"],
+        ["text", "Example: Documents", "text/plain; charset=utf-8"],
+    ] as const)("speaks %s", async (format, start, type) => {
+        listen(format);
+        await pass(0, 3);
+
+        expect(told[0]?.body.startsWith(start)).toBe(true);
+        expect(told[0]?.type).toBe(type);
+    });
+
+    it("is tried again, never keeps the post back, and never shows its address", async () => {
+        listen("text");
+        world.env["GITHUB_APP_ID"] = "42";
+        await pass(0, 2);
+
+        for (let minute = 2; minute < 10; minute++) {
+            await expect(pass(minute, minute + 1, () => new Response(null, { status: 500 }))).rejects.toThrow("The webhook answered 500");
+        }
+
+        expect(world.issues).toHaveLength(1);
+
+        await pass(10, 12);
+        expect(told).toHaveLength(9);
     });
 });
 
