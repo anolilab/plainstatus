@@ -209,41 +209,54 @@ export const nextState = (state: PageState, configs: Pick<PartConfig, "hidden" |
 /** What everyone may know about a part. */
 export type PublicState = Part["state"] | "planned";
 
+const FROM_BAD_TO_GOOD: PublicState[] = ["down", "slow", "unknown", "planned", "works"];
+
+/** Several parts are as bad as the worst of them. */
+export const worstOf = (states: PublicState[]): PublicState => FROM_BAD_TO_GOOD.find((state) => states.includes(state)) ?? "unknown";
+
 export interface PublicPart {
+    /** Oldest first. A day that is missing was not checked. */
     days: Day[];
     id: string;
     name: string;
+    /** When this state began. Null: unknown. */
     since: string | null;
     state: PublicState;
 }
 
+/** The checker's answer. Others build on it: fields are added, never changed or taken away (README, "For your own programs"). */
 export interface PublicStatus {
     /** When anything was checked last. */
     checkedAt: string | null;
     parts: PublicPart[];
+    /** The worst of its parts. */
+    state: PublicState;
 }
 
 /** What the checker answers. Everyone can read it: state words, times and minutes, never an address, a status code or an error text. */
 export const publicStatus = (names: { id: string; name: string }[], state: PageState, now: number): PublicStatus => {
+    const parts = names.map(({ id, name }): PublicPart => {
+        const part = state.parts.find((entry) => entry.id === id) ?? newPart(id);
+        const isKnown = part.state !== "unknown" && now - (part.recent.at(-1)?.at ?? 0) <= SILENT_AFTER;
+
+        const work = plannedFor(state.planned, id, now);
+
+        if (work) {
+            return { days: state.days[id] ?? [], id, name, since: work.startsAt, state: "planned" };
+        }
+
+        return {
+            days: state.days[id] ?? [],
+            id,
+            name,
+            since: isKnown ? new Date(part.since).toISOString() : null,
+            state: isKnown ? part.state : "unknown",
+        };
+    });
+
     return {
         checkedAt: state.checkedAt === null ? null : new Date(state.checkedAt).toISOString(),
-        parts: names.map(({ id, name }) => {
-            const part = state.parts.find((entry) => entry.id === id) ?? newPart(id);
-            const isKnown = part.state !== "unknown" && now - (part.recent.at(-1)?.at ?? 0) <= SILENT_AFTER;
-
-            const work = plannedFor(state.planned, id, now);
-
-            if (work) {
-                return { days: state.days[id] ?? [], id, name, since: work.startsAt, state: "planned" };
-            }
-
-            return {
-                days: state.days[id] ?? [],
-                id,
-                name,
-                since: isKnown ? new Date(part.since).toISOString() : null,
-                state: isKnown ? part.state : "unknown",
-            };
-        }),
+        parts,
+        state: worstOf(parts.map((part) => part.state)),
     };
 };

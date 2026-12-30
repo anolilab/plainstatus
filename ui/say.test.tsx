@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PageData, Post } from "../src/page.ts";
 import type { Day, PublicState, PublicStatus } from "../src/rules.ts";
+import { worstOf } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
 import { createClock } from "./clock.ts";
 import { Prose } from "./prose.tsx";
@@ -48,14 +49,15 @@ const status = (...states: PublicState[]): PublicStatus => {
         parts: data.parts.map(({ id, name }, index) => {
             return { days: [{ checked: 1, day: "2026-12-25", down: 0, slow: 0 }], id, name, since: "2026-12-30T11:10:00Z", state: states[index] ?? "works" };
         }),
+        state: worstOf(states),
     };
 };
 /** One day of the first part, and the rest good. */
 const withDay = (over: Partial<Day>): PublicStatus => {
-    const { checkedAt, parts } = status();
+    const { parts, ...rest } = status();
 
     return {
-        checkedAt,
+        ...rest,
         parts: parts.map((part, index) => (index === 0 ? { ...part, days: [{ checked: 1440, day: "2026-12-25", down: 0, slow: 0, ...over }] } : part)),
     };
 };
@@ -93,11 +95,11 @@ describe("the big sentence", () => {
     });
 
     it("does not count a part as working that the checker does not know yet", () => {
-        const { checkedAt, parts } = status();
-        const answer = { checkedAt, parts: parts.slice(0, 2) };
+        const { parts, ...rest } = status();
+        const answer = { ...rest, parts: parts.slice(0, 2) };
 
         expect(sentence(answer)).toMatchObject({ detail: "No result for: Search.", title: "We cannot check every part right now." });
-        expect(sentence({ checkedAt, parts: status("down").parts.slice(0, 2) }).detail).toBe("No result for: Search.");
+        expect(sentence({ ...rest, parts: status("down").parts.slice(0, 2) }).detail).toBe("No result for: Search.");
     });
 
     it("lets a person's words lead, and adds what the checks find", () => {

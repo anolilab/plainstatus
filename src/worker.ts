@@ -1,4 +1,5 @@
 /** The checker: a Worker on a schedule of one minute, for one page or several. */
+import { badgeOf } from "./badge.ts";
 import type { Io, Limit } from "./checks.ts";
 import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT } from "./checks.ts";
 import type { PageConfig, ResolvedPage } from "./config.ts";
@@ -9,7 +10,7 @@ import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
 import type { Report } from "./reports.ts";
 import { isReporting, loadReports, readReports, takeReport } from "./reports.ts";
-import type { Incident, PageState } from "./rules.ts";
+import type { Incident, PageState, PublicStatus } from "./rules.ts";
 import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
 import { withTables } from "./table.ts";
 import { sendMessage } from "./webhook.ts";
@@ -140,6 +141,21 @@ const io: Io = {
     },
 };
 
+const cacheOf = (status: PublicStatus | undefined): string => (status ? "public, max-age=30" : "no-store");
+
+/** Without a status the page says that it cannot check, which is true. */
+const jsonAnswer = (page: ResolvedPage, status: PublicStatus | undefined): Response =>
+    Response.json(status ?? {}, {
+        headers: { "access-control-allow-origin": new URL(page.url).origin, "cache-control": cacheOf(status) },
+        status: status ? 200 : 503,
+    });
+
+/** Always a picture that can be seen: with an error's status a browser shows a broken one. */
+const badgeAnswer = (page: ResolvedPage, status: PublicStatus | undefined): Response =>
+    new Response(badgeOf(page, status?.state ?? "unknown"), {
+        headers: { "cache-control": cacheOf(status), "content-type": "image/svg+xml; charset=utf-8" },
+    });
+
 /** The Worker's default export. */
 export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
     const pages = configs.map((config) => resolvePage(config));
@@ -172,22 +188,21 @@ export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHand
                 return reported ? await takeReport(reported, part, request, env) : new Response("Not found", { status: 404 });
             }
 
-            const page = pages.find(({ id }) => pathname === `/${id}.json`);
+            const page = pages.find(({ id }) => pathname === `/${id}.json` || pathname === `/${id}.svg`);
 
             if (!page || request.method !== "GET") {
                 return new Response("Not found", { status: 404 });
             }
 
-            const headers = { "access-control-allow-origin": new URL(page.url).origin };
+            const answer = pathname.endsWith(".svg") ? badgeAnswer : jsonAnswer;
 
             try {
-                return Response.json(await readStatus(page, env.DB, Date.now()), { headers: { ...headers, "cache-control": "public, max-age=30" } });
+                return answer(page, await readStatus(page, env.DB, Date.now()));
             } catch (error) {
                 // eslint-disable-next-line no-console -- the Worker's log is where this is read.
                 console.error("The status cannot be read", error);
 
-                // The page then says that it cannot check, which is true.
-                return Response.json({}, { headers: { ...headers, "cache-control": "no-store" }, status: 503 });
+                return answer(page, undefined);
             }
         },
 

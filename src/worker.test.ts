@@ -608,6 +608,52 @@ describe("the Worker", () => {
         expect((await ask("/other.json")).status).toBe(404);
     });
 
+    /** Others build on it. A line may be added here, but none changed or taken away. */
+    it("keeps its promise about the JSON", async () => {
+        world.answers[SITE] = down;
+        await minutes(0, 3);
+
+        const body = await (await ask("/example.json")).json();
+
+        expect(Object.keys(body as object)).toEqual(["checkedAt", "parts", "state"]);
+        expect(body).toMatchObject({ checkedAt: "2026-12-30T23:52:00.000Z", state: "down" });
+        expect((body as { parts: unknown[] }).parts[0]).toEqual({
+            days: [{ checked: 1, day: "2026-12-30", down: 1, slow: 0 }],
+            id: "site",
+            name: "Website",
+            since: "2026-12-30T23:50:00.000Z",
+            state: "down",
+        });
+    });
+
+    it("has a badge that is as bad as the worst part, in the page's language", async () => {
+        const badge = async (env?: CheckerEnv): Promise<string> => {
+            const response = await ask("/example.svg", env);
+
+            expect(response.status).toBe(200);
+            expect(response.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
+
+            return await response.text();
+        };
+
+        await minutes(0, 3);
+
+        vi.useFakeTimers({ now: START + 13 * MINUTE, toFake: ["Date"] });
+        expect(await badge()).toContain("<title>Status: Unknown</title>");
+        vi.setSystemTime(START + 3 * MINUTE);
+        expect(await badge()).toContain("<title>Status: Works</title>");
+        world.env["DOCUMENTS"] = service(down);
+        await minutes(3, 6);
+        world.page = { ...world.page, language: "de" };
+        expect(await badge()).toContain("<title>Status: Ausgefallen</title>");
+
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        expect(await badge({ ...world.env, DB: {} as D1Database })).toContain("<title>Status: Unbekannt</title>");
+        log.mockRestore();
+        vi.useRealTimers();
+    });
+
     describe("a part that reports itself", () => {
         const say = async (path: string, { body, token = "job-token" }: { body?: string; token?: string } = {}): Promise<number> => {
             const { fetch } = createChecker([world.page]);

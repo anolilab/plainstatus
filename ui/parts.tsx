@@ -3,6 +3,7 @@ import { useRef, useState } from "preact/hooks";
 
 import { DAYS_SHOWN } from "../src/limits.ts";
 import type { PublicState } from "../src/rules.ts";
+import { worstOf } from "../src/rules.ts";
 import { Bars, SHORT } from "./bars.tsx";
 import { Chevron } from "./chevron.tsx";
 import type { LivePart } from "./live.ts";
@@ -11,9 +12,6 @@ import { Sign } from "./sign.tsx";
 
 /** `asking`: not known yet. `none`: there was no answer, so there are no days to draw. */
 type Phase = "asking" | "known" | "none";
-
-/** A group is as bad as its worst part. */
-const WORST: PublicState[] = ["down", "slow", "unknown", "planned", "works"];
 
 const LINE = "flex min-h-6 items-start justify-between gap-3 text-[0.9375rem]";
 const ROW = "border-b border-line pb-[18px] last:border-0";
@@ -52,7 +50,7 @@ const Group = ({ name, parts, phase }: { name: string; parts: LivePart[]; phase:
     const { texts } = useShow();
     const [choice, setChoice] = useState<boolean>();
     const states = parts.map(({ state }) => state);
-    const worst = WORST.find((state) => states.includes(state)) ?? "unknown";
+    const worst = worstOf(states);
     const count = states.filter((state) => state === worst).length;
     const startsOpen = useRef<boolean>(undefined);
 
