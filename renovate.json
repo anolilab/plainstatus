@@ -8,6 +8,11 @@
             "description": "What we work with is not the least a user needs: a peer range is widened by hand.",
             "matchDepTypes": ["peerDependencies"],
             "enabled": false
+        },
+        {
+            "description": "The image holds the browsers of exactly one version of the package.",
+            "groupName": "playwright",
+            "matchPackageNames": ["playwright", "mcr.microsoft.com/playwright"]
         }
     ]
 }

@@ -39,6 +39,10 @@
     "browser":
         "name": "The page in ${{ matrix.engine }}"
         "runs-on": "ubuntu-26.04"
+        # All browsers and what they need are in it. Ubuntu's servers are too slow at times to fetch 175 packages for each run. Its version is the one of
+        # `playwright` in package.json: with another one no browser is found.
+        "container":
+            "image": "mcr.microsoft.com/playwright:v1.66.1-resolute@sha256:07fc423d482c7c7f6d901f2f0ed3b1c8d091210f10d413a4ea03d8d3a24ec8d7"
         "timeout-minutes": 10
         "strategy":
             "fail-fast": false
@@ -55,11 +59,8 @@
                     "node-version-file": ".nvmrc"
             -   "run": "pnpm install --frozen-lockfile"
             -   "run": "pnpm build"
-            # The download hangs now and then, and would hold up a release.
-            -   "name": "Install ${{ matrix.engine }}"
-                "run": "for try in 1 2 3; do timeout 150 pnpm exec playwright install --with-deps \"$ENGINE\" && exit 0; echo \"Try $try did not end in time\"; done; exit 1"
-                "env":
-                    "ENGINE": "${{ matrix.engine }}"
             -   "run": "pnpm test:browser"
                 "env":
                     "ENGINE": "${{ matrix.engine }}"
+                    # Firefox wants a home that belongs to who starts it.
+                    "HOME": "/root"
