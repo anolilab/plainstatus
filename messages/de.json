@@ -42,6 +42,8 @@
     "no_problem_found": "Unsere Prüfungen finden gerade kein Problem.",
     "no_problem_since": "Kein Problem, seit wir am {day} mit dem Prüfen begonnen haben.",
     "no_result": "Kein Ergebnis für: {parts}.",
+    "no_result_yet": "Für {name} gibt es noch kein Ergebnis.",
+    "no_result_yet_hint": "Das ist in der ersten Viertelstunde normal.",
     "no_script": "Diese Seite braucht JavaScript, um den Stand von jetzt zu zeigen. Die Meldungen unten sind aktuell.",
     "not_checked": "Nicht geprüft",
     "nothing_yet": "Bisher nichts.",

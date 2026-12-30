@@ -119,6 +119,43 @@ describe("the big sentence", () => {
         expect(sentence("silent", [post({ weight: "outage" })]).tone).toBe("down");
     });
 
+    it("speaks of no outage when it was put online just now", () => {
+        const { parts, ...rest } = status("unknown", "unknown", "unknown");
+        const begun = {
+            ...rest,
+            parts: parts.map((part) => {
+                return { ...part, days: [] };
+            }),
+        };
+
+        for (const answer of [begun, { ...begun, checkedAt: null }]) {
+            const fresh = freshen(answer, NOW);
+
+            expect(sentence(fresh)).toEqual({
+                detail: "This is normal in the first quarter of an hour.",
+                title: "We have no result for Example yet.",
+                tone: "unknown",
+            });
+        }
+
+        // One that counted minutes before has stopped, and that is no beginning.
+        expect(freshen({ ...rest, checkedAt: null, parts }, NOW)).toBe("silent");
+        // Planned work is known before the first check.
+        expect(
+            freshen(
+                {
+                    ...begun,
+                    parts: begun.parts.map((part) => {
+                        return { ...part, state: "planned" as const };
+                    }),
+                },
+                NOW,
+            ),
+        ).not.toBe("new");
+        // Nor is it one when a single part is new.
+        expect(freshen({ ...begun, parts: [...parts.slice(0, 1), ...begun.parts.slice(1)] }, NOW)).not.toBe("new");
+    });
+
     it("does not count a part as working that the checker does not know yet", () => {
         const { parts, ...rest } = status();
         const answer = { ...rest, parts: parts.slice(0, 2) };

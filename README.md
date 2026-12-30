@@ -48,7 +48,7 @@ npx @anolilab/plainstatus init
 
 It asks two questions, and Enter is enough for the others. Then it puts everything online: the checker on Cloudflare, the page on GitHub Pages, and, with two clicks in your browser, a GitHub App that opens the posts. It asks before anything goes to GitHub. When a step goes wrong, repair it and run `npm run setup`: it goes on from there.
 
-For its first three minutes the page says that it cannot check. It believes nothing before three checks in a row.
+In its first minutes the page says that it has no result yet. Cloudflare can take a quarter of an hour to start a new schedule, and the checker believes nothing before three checks in a row.
 
 <picture>
     <source media="(max-width: 543px)" srcset="docs/images/setup-narrow.svg" />
