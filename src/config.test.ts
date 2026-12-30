@@ -18,9 +18,15 @@ const parts = (count: number): PageConfig["parts"] =>
 describe("the configuration", () => {
     it("names everything that is wrong at once", () => {
         expect(() =>
-            definePage({ ...page, parts: [...page.parts, { check: http("example.com"), id: "site", name: "Again" }], repository: "status", url: "status" }),
+            definePage({
+                ...page,
+                parts: [...page.parts, { check: http("example.com"), id: "site", name: "Again" }],
+                repository: "status",
+                timeZone: "Berlin",
+                url: "status",
+            }),
         ).toThrow(
-            'The status page "example" cannot be used: "status" is not a web address; the repository "status" is not written as owner/name; two parts have the id "site"; part "site": "example.com" is not a web address.',
+            'The status page "example" cannot be used: "status" is not a web address; it has a repository but no authors, so no post would be published; "Berlin" is not a time zone; the repository "status" is not written as owner/name; two parts have the id "site"; part "site": "example.com" is not a web address.',
         );
     });
 

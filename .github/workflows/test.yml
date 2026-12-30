@@ -32,3 +32,5 @@
             -   "run": "pnpm lint:types"
             -   "run": "pnpm test"
             -   "run": "pnpm example"
+            -   "run": "pnpm exec playwright install --with-deps chromium"
+            -   "run": "pnpm test:browser"

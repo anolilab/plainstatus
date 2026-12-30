@@ -5,12 +5,10 @@ In this order. A thing is done when it has a test and a sentence in the README.
 ## Before the first version
 
 1. **Measure the free plan**: 6 and 20 parts on a new account for a day.
-2. **The page**: static, light and dark, for a phone and a screen reader. Posts, 90 days, an Atom feed. Only the owner's and the App's words are published.
-3. **Planned work**: announced before it begins, and no alarm and no post for the parts it names while it lasts. Today such a time would count as an outage.
-4. **Who watches the checker**: a job outside Cloudflare that opens an issue when the checker falls silent.
-5. **A message to you**: one webhook for chat apps. Today only GitHub tells you.
-6. **Texts in your language**: the page's words and the automatic posts. Both are English only.
-7. **`init` and `deploy`**: from nothing to a page in 15 minutes.
+2. **Who watches the checker**: a job outside Cloudflare that opens an issue when the checker falls silent.
+3. **A message to you**: one webhook for chat apps. Today only GitHub tells you.
+4. **`init` and `deploy`**: from nothing to a page in 15 minutes.
+5. **More languages** than English and German.
 
 ## After it
 

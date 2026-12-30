@@ -1,6 +1,8 @@
 /** What the page says and when it changes its mind. Pure: no clock, no network, no database. */
 
 import type { Reading } from "./config.ts";
+import type { Planned } from "./planned.ts";
+import { plannedFor } from "./planned.ts";
 
 export interface Part {
     id: string;
@@ -108,13 +110,17 @@ const trackIncident = (open: Incident | undefined, before: Part[], after: Part[]
 
 /** Everything that is kept about a page, in one row: a run then costs two writes, and a visit one read. */
 export interface PageState {
+    /** When anything was checked last. */
+    checkedAt: number | null;
     days: Record<string, Day[]>;
     /** The one that is not over, and those whose post is not finished. */
     incidents: Incident[];
     parts: Part[];
+    /** The planned work that was last read. */
+    planned: Planned[];
 }
 
-export const EMPTY_STATE: PageState = { days: {}, incidents: [], parts: [] };
+export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [] };
 
 export const isUnfinished = ({ endedAt, post }: Incident): boolean => endedAt === null || post === "open" || post === "wanted";
 
@@ -127,10 +133,17 @@ const countDay = (days: Day[], state: Part["state"], now: number): Day[] => {
     return [...days.filter((entry) => entry.day !== today && entry.day >= firstDay(now)), counted];
 };
 
-/** One minute for a whole page. Parts that left the configuration leave the state. */
-export const nextState = (state: PageState, ids: string[], readings: Record<string, Reading | undefined>, now: number, canPost: boolean): PageState => {
+export interface Minute {
+    canPost: boolean;
+    now: number;
+    planned: Planned[];
+    readings: Record<string, Reading | undefined>;
+}
+
+/** One minute for a whole page. What is planned is no failure, so a part keeps its state while work on it lasts. Parts that left the configuration leave the state. */
+export const nextState = (state: PageState, ids: string[], { canPost, now, planned, readings }: Minute): PageState => {
     const before = ids.map((id) => state.parts.find((part) => part.id === id) ?? newPart(id));
-    const parts = before.map((part) => advance(part, readings[part.id], now));
+    const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
     const incident = trackIncident(
         state.incidents.find(({ endedAt }) => endedAt === null),
         before,
@@ -139,33 +152,43 @@ export const nextState = (state: PageState, ids: string[], readings: Record<stri
     );
 
     return {
+        checkedAt: Object.values(readings).some((reading) => reading !== undefined) ? now : state.checkedAt,
         days: Object.fromEntries(
             parts.map((part) => {
                 const days = state.days[part.id] ?? [];
 
-                return [part.id, readings[part.id] === undefined || part.state === "unknown" ? days : countDay(days, part.state, now)];
+                if (readings[part.id] === undefined || part.state === "unknown") {
+                    return [part.id, days];
+                }
+
+                return [part.id, countDay(days, plannedFor(planned, part.id, now) ? "works" : part.state, now)];
             }),
         ),
         incidents: [...state.incidents.filter(({ endedAt }) => endedAt !== null), ...(incident ? [incident] : [])].filter((entry) => isUnfinished(entry)),
         parts,
+        planned,
     };
 };
 
 export interface PublicStatus {
     /** When anything was checked last. */
     checkedAt: string | null;
-    parts: { days: Day[]; id: string; name: string; since: string | null; state: Part["state"] }[];
+    parts: { days: Day[]; id: string; name: string; since: string | null; state: Part["state"] | "planned" }[];
 }
 
 /** What the checker answers. Everyone can read it: state words, times and minutes, never an address, a status code or an error text. */
 export const publicStatus = (names: { id: string; name: string }[], state: PageState, now: number): PublicStatus => {
-    const checks = state.parts.flatMap(({ recent }) => recent.at(-1)?.at ?? []);
-
     return {
-        checkedAt: checks.length === 0 ? null : new Date(Math.max(...checks)).toISOString(),
+        checkedAt: state.checkedAt === null ? null : new Date(state.checkedAt).toISOString(),
         parts: names.map(({ id, name }) => {
             const part = state.parts.find((entry) => entry.id === id) ?? newPart(id);
             const isKnown = part.state !== "unknown" && now - (part.recent.at(-1)?.at ?? 0) <= SILENT_AFTER;
+
+            const work = plannedFor(state.planned, id, now);
+
+            if (work) {
+                return { days: state.days[id] ?? [], id, name, since: work.startsAt, state: "planned" };
+            }
 
             return {
                 days: state.days[id] ?? [],

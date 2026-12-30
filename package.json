@@ -40,26 +40,40 @@
         },
         "./package.json": "./package.json"
     },
+    "bin": {
+        "plainstatus": "./dist/cli.js"
+    },
     "files": [
         "dist",
         "migrations"
     ],
     "scripts": {
-        "build": "rm -rf dist && tsc -p tsconfig.build.json",
+        "build": "rm -rf dist && tsc -p tsconfig.build.json && vite build && vite build --ssr",
         "lint": "eslint . && oxfmt --check",
+        "demo": "pnpm build && node scripts/demo.ts",
         "example": "pnpm build && wrangler deploy --dry-run --outdir dist --config example/wrangler.jsonc",
         "lint:fix": "eslint . --fix && oxfmt",
-        "lint:types": "tsc --noEmit",
-        "test": "vitest run"
+        "lint:types": "tsc --noEmit && tsc --noEmit -p ui",
+        "test": "vitest run",
+        "test:browser": "vitest run --config vitest.browser.config.ts"
     },
     "devDependencies": {
         "@anolilab/eslint-config": "31.0.3",
+        "@axe-core/playwright": "4.14.1",
         "@cloudflare/workers-types": "5.20261217.1",
+        "@fontsource-variable/geist": "6.0.1",
+        "@preact/preset-vite": "2.10.6",
+        "@tailwindcss/vite": "4.3.5",
         "@types/node": "26.6.12",
         "eslint": "10.17.0",
         "miniflare": "5.20261217.1",
         "oxfmt": "0.84.0",
+        "playwright": "1.66.1",
+        "preact": "11.3.0",
+        "preact-render-to-string": "6.8.4",
+        "tailwindcss": "4.3.5",
         "typescript": "6.0.3",
+        "vite": "8.4.6",
         "vitest": "5.1.2",
         "wrangler": "4.176.2"
     },

@@ -1,7 +1,9 @@
 /** The checker: a Worker on a schedule of one minute, for one page or several. */
 import type { Io, Limit } from "./checks.ts";
-import { createLimit, readParts, timeoutFor } from "./checks.ts";
+import { createLimit, readParts, timeoutFor, USER_AGENT } from "./checks.ts";
 import type { PageConfig } from "./config.ts";
+import type { Planned } from "./planned.ts";
+import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
 import type { PageState } from "./rules.ts";
 import { EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
@@ -10,8 +12,27 @@ export interface CheckerEnv extends Record<string, unknown> {
     DB: D1Database;
 }
 
-/** Cloudflare's free plan gives a run 50 calls to the outside: two tries a part, one look elsewhere and four calls to GitHub a page. */
+/** Cloudflare's free plan gives a run 50 calls to the outside: two tries a part, one look elsewhere, one at what is planned and four calls to GitHub a page. */
 const CALLS = 50;
+
+/** What the page says is planned. When it cannot be read, what was known before stays: work does not turn into an outage because the page is slow. */
+const askPlanned = async (page: PageConfig, known: Planned[], io: Io, now: number, timeout: number): Promise<Planned[]> => {
+    if (page.repository === undefined) {
+        return [];
+    }
+
+    const url = new URL("planned.json", page.url.endsWith("/") ? page.url : `${page.url}/`);
+
+    url.searchParams.set("plainstatus", String(now));
+
+    try {
+        const response = await io.fetch(url.href, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(timeout) });
+
+        return response.ok ? readPlanned(await response.json()) : known;
+    } catch {
+        return known;
+    }
+};
 
 const save = async (db: D1Database, page: string, minute: number, state: PageState): Promise<boolean> => {
     // A run that hung until the next one began keeps nothing, or it would put an older state over a newer one.
@@ -36,13 +57,15 @@ export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: I
     }
 
     const app = appOf(env, page.repository);
-    const readings = await readParts(page.parts, env, io, { ...limits, now });
+    const before = { ...EMPTY_STATE, ...(JSON.parse(row.state) as Partial<PageState>) };
+    const [planned, readings] = await Promise.all([
+        limits.limit(async () => await askPlanned(page, before.planned, io, now, limits.timeout)),
+        readParts(page.parts, env, io, { ...limits, now }),
+    ]);
     const state = nextState(
-        JSON.parse(row.state) as PageState,
+        before,
         page.parts.map(({ id }) => id),
-        readings,
-        now,
-        app !== undefined,
+        { canPost: app !== undefined, now, planned, readings },
     );
 
     const isKept = await save(env.DB, page.id, minute, state);
@@ -59,7 +82,7 @@ export const tick = async (page: PageConfig, env: CheckerEnv, now: number, io: I
 export const readStatus = async (page: PageConfig, db: D1Database, now: number): Promise<ReturnType<typeof publicStatus>> => {
     const row = await db.prepare("SELECT state FROM page WHERE id = ?").bind(page.id).first<{ state: string }>();
 
-    return publicStatus(page.parts, row ? (JSON.parse(row.state) as PageState) : EMPTY_STATE, now);
+    return publicStatus(page.parts, { ...EMPTY_STATE, ...(row && (JSON.parse(row.state) as Partial<PageState>)) }, now);
 };
 
 const io: Io = {
@@ -75,7 +98,7 @@ const io: Io = {
 export const createChecker = (pages: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
     const parts = pages.flatMap((page) => page.parts).length;
 
-    if (parts * 2 + pages.length * 5 > CALLS) {
+    if (parts * 2 + pages.length * 6 > CALLS) {
         throw new Error(`${String(parts)} parts on ${String(pages.length)} pages are too many for one checker. Deploy a second one.`);
     }
 
