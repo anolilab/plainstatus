@@ -1,0 +1,41 @@
+/** What the build hands to the page. It is written into the HTML, so everything in it is public. */
+import type { Language } from "./texts.ts";
+
+export interface Update {
+    at: string;
+    text: string;
+}
+
+export interface Post {
+    /** Null: still open, or the end of planned work is not known yet. */
+    endsAt: string | null;
+    kind: "planned" | "problem";
+    number: number;
+    /** Ids. Empty: not said. */
+    parts: string[];
+    startsAt: string;
+    title: string;
+    /** Newest first. */
+    updates: Update[];
+}
+
+export interface PageData {
+    /** Where the checker answers. */
+    answer: string;
+    hasArchive: boolean;
+    home?: string;
+    language: Language;
+    /** The product's own SVG. */
+    logo?: string;
+    name: string;
+    parts: { id: string; name: string; problem?: string }[];
+    posts: Post[];
+    timeZone: string;
+    view: "archive" | "now";
+}
+
+/** Planned work can stay open as an issue after its end. A problem is over when its issue is closed. */
+export const isOver = ({ endsAt }: Post, now: number): boolean => endsAt !== null && Date.parse(endsAt) <= now;
+
+export const minutesOf = ({ endsAt, startsAt }: Post, now: number): number =>
+    Math.max(0, Math.round(((endsAt === null ? now : Date.parse(endsAt)) - Date.parse(startsAt)) / 60_000));

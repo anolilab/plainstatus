@@ -259,6 +259,25 @@ describe("a minute", () => {
         log.mockRestore();
     });
 
+    it("raises no alarm for planned work, also when the page cannot be read for a while", async () => {
+        const time = (minute: number): string => new Date(START + minute * MINUTE).toISOString();
+
+        world.env["DOCUMENTS"] = service(down);
+        world.answers["https://status.example"] = () => Response.json([{ endsAt: time(20), parts: ["documents"], startsAt: time(0) }]);
+        await minutes(0, 2);
+        delete world.answers["https://status.example"];
+        await minutes(2, 15);
+
+        expect(await statesAt(15)).toMatchObject({ documents: "planned", site: "works" });
+        expect(world.calls).toEqual([]);
+
+        // Something else than a list is not believed either.
+        world.answers["https://status.example"] = () => Response.json({ error: "no" });
+        await minutes(15, 23);
+
+        expect(await statesAt(23)).toMatchObject({ documents: "down" });
+    });
+
     it("asks five at a time, and gives each less time when there are many", async () => {
         const limit = createLimit();
         let running = 0;
@@ -383,7 +402,12 @@ describe("a post", () => {
         recover();
         await minutes(12, 15);
 
-        expect(world.issues).toMatchObject([{ body: "We found it.\n\nIt works again since 31 December at 00:02 UTC, after 12 minutes.", state: "closed" }]);
+        expect(world.issues).toMatchObject([
+            {
+                body: "We found it.\n\nIt works again since 31 December at 00:02 UTC, after 12\u{A0}minutes.\n\n<!-- plainstatus-end:1798675320000 -->",
+                state: "closed",
+            },
+        ]);
 
         world.calls = [];
         await minutes(15, 17);

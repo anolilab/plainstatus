@@ -2,14 +2,15 @@
 
 An honest status page, for free.
 
-> **Early.** The checker works and is tested. The page itself is not built yet, and nothing is on npm. Do not rely on it.
+> **Early.** The checker and the page work and are tested, but nobody runs them yet and nothing is on npm.
 
 - **It checks every minute**, on Cloudflare Workers.
 - **It says "unknown" when it does not know.** Its own trouble never looks like yours. One failed check changes nothing: it tries again, and three
   minutes in a row must fail.
 - **Posts are GitHub issues.** Write one from your phone. When something is down for ten minutes, one opens by itself, and closes when it is over.
 - **It checks what has no address.** A private Worker, a database, an index: anything a Worker can ask.
-- **The page will live somewhere else** than the checks (GitHub Pages), so it stays up when they do not.
+- **The page lives somewhere else** than the checks (GitHub Pages), so it stays up when they do not. When the checks fall silent, it says so.
+- **Planned work is no outage.** Announce it, and no alarm goes off while it lasts.
 
 ## Write down what to check
 
@@ -18,7 +19,10 @@ An honest status page, for free.
 import { custom, definePage, http, secret, worker } from "@anolilab/plainstatus";
 
 export default definePage({
+    authors: ["octocat"], // nobody else's issues and comments are published
+    checker: "https://example-status.you.workers.dev", // where worker.ts runs
     id: "example",
+    language: "en", // or "de"
     name: "Example",
     parts: [
         { check: http("https://example.com", { includes: "Welcome" }), id: "site", name: "Website", problem: "The website does not open" },
@@ -28,6 +32,7 @@ export default definePage({
         { check: custom(async (env) => ((await env.INDEX.describe()) ? "works" : "down")), failsAs: "slow", id: "search", name: "Search" },
     ],
     repository: "example/status", // its issues are the posts
+    timeZone: "Europe/Berlin", // for the times of planned work
     url: "https://status.example.com",
 });
 ```
@@ -44,6 +49,28 @@ export default createChecker([page]); // one checker can serve several pages
 The Worker needs a D1 database named `DB` with the table in [`migrations`](migrations), and a schedule of one minute. [`example`](example) has both.
 
 It answers `GET /example.json`: state words, times and minutes per day. Never an address, a status code or an error.
+
+## The page
+
+`npx plainstatus build` reads the issues and writes a folder of plain files: the page, an archive, an Atom feed and what is planned. The
+[workflow](example/.github/workflows/page.yml) does it on every change of an issue and publishes the folder on GitHub Pages.
+
+- The posts are in the HTML, so the page says something before any script runs. The script (12 KB) then asks your checker each minute, and nobody else.
+- No cookies, nothing from other servers. GitHub sees the visitor's address, as for every page it hosts: say so in your privacy page.
+- See every state on your computer: `pnpm demo`.
+
+## Posts
+
+| You do | The page shows |
+| --- | --- |
+| Open an issue | A problem, on top of the page |
+| Comment on it | An update, newest first |
+| Close it | It is over, with how long it took |
+| Close it as "not planned" | Nothing: the post is taken back |
+| Use the form [Planned work](example/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over |
+
+Links, `**bold**` and `` `code` `` are formatted, everything else stays text. A form with a time nobody can read is left out, and the workflow fails, so
+GitHub tells you.
 
 ## The rules
 

@@ -1,5 +1,8 @@
 /** What a person writes in `status.config.ts`. It is checked when the Worker starts and never leaves it. */
 
+import type { Language } from "./texts.ts";
+import { TEXTS } from "./texts.ts";
+
 /** What one minute's check found. */
 export type Reading = "down" | "slow" | "works";
 
@@ -39,13 +42,25 @@ export interface PartConfig {
 }
 
 export interface PageConfig {
+    /** The GitHub accounts whose issues and comments are published. Anyone can write in a public repository, so nobody else's are. */
+    authors?: string[];
+    /** Where the checker runs, such as `https://example-status.you.workers.dev`. The page needs it, the checker does not. */
+    checker?: string;
+    /** The address of the product, for the link at the bottom. */
+    home?: string;
     /** The checker answers `/<id>.json`. */
     id: string;
+    /** Default: "en". */
+    language?: Language;
+    /** An SVG file beside the configuration. Use `currentColor` in it, for light and dark. */
+    logo?: string;
     /** What the page is about: the name of your product. */
     name: string;
     parts: PartConfig[];
     /** `owner/name` of the repository whose issues are the posts. Without it, or without the GitHub App, nothing is posted. */
     repository?: string;
+    /** The clocks that planned work is written for, such as "Europe/Berlin". Visitors see their own. Default: "UTC". */
+    timeZone?: string;
     /** The address of the page. Only it may read the checker's answer in a browser. */
     url: string;
 }
@@ -88,13 +103,26 @@ const problemsOfCheck = (check: Check): string[] => {
     ];
 };
 
-const problemsOf = ({ id, parts, repository, url }: PageConfig): string[] => {
+const isTimeZone = (value: string): boolean => {
+    try {
+        new Intl.DateTimeFormat("en", { timeZone: value }).format();
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const problemsOf = ({ authors = [], checker, home, id, language = "en", parts, repository, timeZone = "UTC", url }: PageConfig): string[] => {
     const ids = parts.map((part) => part.id);
     const twice = new Set(ids.filter((entry, index) => ids.indexOf(entry) !== index));
 
     return [
         ...[id, ...ids].filter((entry) => !ID.test(entry)).map((entry) => `the id "${entry}" may hold small letters, digits and hyphens only`),
-        ...(isWebAddress(url) ? [] : [`"${url}" is not a web address`]),
+        ...[url, checker, home].filter((entry) => entry !== undefined && !isWebAddress(entry)).map((entry) => `"${String(entry)}" is not a web address`),
+        ...(repository !== undefined && authors.length === 0 ? ["it has a repository but no authors, so no post would be published"] : []),
+        ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}"`]),
+        ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(repository === undefined || REPOSITORY.test(repository) ? [] : [`the repository "${repository}" is not written as owner/name`]),
         ...(parts.length === 0 ? ["it has no parts"] : []),
         ...[...twice].map((entry) => `two parts have the id "${entry}"`),

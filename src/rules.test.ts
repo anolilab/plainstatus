@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Reading } from "./config.ts";
+import type { Planned } from "./planned.ts";
 import type { Incident, PageState } from "./rules.ts";
 import { EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
 
@@ -11,14 +12,14 @@ const at = (minute: number): number => START + minute * MINUTE;
 const READINGS: Record<string, Reading | undefined> = { "-": undefined, d: "down", s: "slow", w: "works" };
 
 /** One letter a minute for each part: `w`orks, `s`low, `d`own, `-` for a minute the checker itself failed. Returns every state on the way. */
-const play = (rows: Record<string, string>, canPost = true): PageState[] => {
+const play = (rows: Record<string, string>, canPost = true, planned: Planned[] = []): PageState[] => {
     const states: PageState[] = [];
     const length = Math.max(...Object.values(rows).map((row) => row.length));
 
     for (let minute = 0; minute < length; minute++) {
         const readings = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, READINGS[row[minute] ?? "-"]]));
 
-        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), readings, at(minute), canPost));
+        states.push(nextState(states.at(-1) ?? EMPTY_STATE, Object.keys(rows), { canPost, now: at(minute), planned, readings }));
     }
 
     return states;
@@ -52,7 +53,7 @@ describe("a part", () => {
     it("leaves the state when it leaves the configuration", () => {
         const before = play({ api: "www", site: "www" }).at(-1) ?? EMPTY_STATE;
 
-        expect(nextState(before, ["site"], { site: "works" }, at(3), true)).toMatchObject({ parts: [{ id: "site" }] });
+        expect(nextState(before, ["site"], { canPost: true, now: at(3), planned: [], readings: { site: "works" } })).toMatchObject({ parts: [{ id: "site" }] });
     });
 });
 
@@ -83,6 +84,38 @@ describe("an incident", () => {
     });
 });
 
+describe("planned work", () => {
+    const work = (from: number, to: number | null, parts: string[] = []): Planned[] => [
+        { endsAt: to === null ? null : new Date(at(to)).toISOString(), parts, startsAt: new Date(at(from)).toISOString() },
+    ];
+    const statesOf = (state: PageState | undefined, minute: number) =>
+        publicStatus([{ id: "site", name: "Website" }], state ?? EMPTY_STATE, at(minute)).parts.map((part) => part.state);
+
+    it("is no outage, opens no post and spoils no day", () => {
+        const last = play({ site: "wwwdddddddddddd" }, true, work(3, 20)).at(-1);
+
+        expect(last).toMatchObject({ days: { site: [{ checked: 13, down: 0, slow: 0 }] }, incidents: [], parts: [{ state: "works" }] });
+        expect(statesOf(last, 15)).toEqual(["planned"]);
+    });
+
+    it("turns into one when it takes longer than it said", () => {
+        const last = play({ site: "wwwddddddddd" }, true, work(3, 6)).at(-1);
+
+        expect(statesOf(last, 12)).toEqual(["down"]);
+        expect(last?.parts[0]?.since).toBe(at(6));
+    });
+
+    it("covers only the parts it names, and before it starts nothing", () => {
+        const last = play({ api: "wwwddd", site: "wwwddd" }, true, work(2, null, ["site"])).at(-1);
+
+        expect(last?.parts.map(({ id, state }) => [id, state])).toEqual([
+            ["api", "down"],
+            ["site", "unknown"],
+        ]);
+        expect(statesOf(play({ site: "www" }, true, work(10, 20)).at(-1), 3)).toEqual(["works"]);
+    });
+});
+
 describe("the public answer", () => {
     const names = [{ id: "site", name: "Website" }];
 
@@ -102,7 +135,7 @@ describe("the public answer", () => {
         let state: PageState = play({ site: "www" }).at(-1) ?? EMPTY_STATE;
 
         for (let day = 1; day <= 95; day++) {
-            state = nextState(state, ["site"], { site: "works" }, START + day * 24 * 60 * MINUTE, true);
+            state = nextState(state, ["site"], { canPost: true, now: START + day * 24 * 60 * MINUTE, planned: [], readings: { site: "works" } });
         }
 
         expect(state.days["site"]).toHaveLength(90);

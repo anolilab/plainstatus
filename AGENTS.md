@@ -1,7 +1,8 @@
 # plainstatus
 
 A status page that does not guess. `src/config.ts` is what a user writes, `src/rules.ts` decides, `src/checks.ts` asks, `src/posts.ts` writes issues,
-`src/worker.ts` runs one minute.
+`src/worker.ts` runs one minute. `src/issues.ts` turns issues into posts, `src/build.ts` and `src/cli.ts` write the page's files, and `ui/` is the
+page: Preact, Tailwind, `say.ts` for the big sentence.
 
 ## INVARIANTS
 
@@ -14,9 +15,16 @@ A status page that does not guess. `src/config.ts` is what a user writes, `src/r
 - **A run keeps its result within its minute**: five requests at a time, 22 seconds for all first tries and again for the second. A minute delivered twice
   counts once, and a run that hung until the next one began keeps nothing and posts nothing.
 - **One row per page.** The free plan allows 100,000 written rows and 5 million read rows a day, and any visitor can ask for the JSON.
+- **Only the named `authors` and the checker's own bot posts are published.** The repository is public. A post's text never becomes markup: `prose.tsx` knows
+  links, bold and code, and nothing else.
+- **The page asks one address, the checker's, and says so in its content policy.** Never GitHub: that allows 60 calls an hour for a whole office.
+- **An old "works" is never shown.** After ten minutes without a check the page says that it cannot check. "All else works" is said only when it is true.
+- **The first render in the browser equals the built HTML** (`builtAt`, the page's zone). The visitor's clock comes after.
+- **File names without a hash**: a page that a browser kept must still find its style.
 - **At most 50 calls to the outside a run** (`CALLS`): a new kind of call changes that sum.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.
 
 ## COMMANDS
 
-`pnpm build` first (the example uses `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`.
+`pnpm build` first (the example uses `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
+every state of the page on port 4321.

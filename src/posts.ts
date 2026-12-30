@@ -5,6 +5,7 @@ import type { Io } from "./checks.ts";
 import { USER_AGENT } from "./checks.ts";
 import type { PageConfig } from "./config.ts";
 import type { Incident } from "./rules.ts";
+import { TEXTS } from "./texts.ts";
 
 const API = "https://api.github.com";
 /** Four calls at most. What the checks found is already kept by then. */
@@ -28,19 +29,29 @@ export interface GitHubApp {
 export const appOf = ({ GITHUB_APP_ID: id, GITHUB_PRIVATE_KEY: privateKey }: Record<string, unknown>, repo: string | undefined): GitHubApp | undefined =>
     typeof id === "string" && typeof privateKey === "string" && id && privateKey && repo ? { id, privateKey, repo } : undefined;
 
-const readableTime = (time: number): string =>
-    `${new Date(time).toLocaleString("en-GB", { day: "numeric", hour: "2-digit", minute: "2-digit", month: "long", timeZone: "UTC" })} UTC`;
+const readableTime = ({ language = "en", timeZone = "UTC" }: PageConfig, time: number): string =>
+    new Date(time).toLocaleString(language === "en" ? "en-GB" : language, {
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        month: "long",
+        timeZone,
+        timeZoneName: "short",
+    });
 
-/** Finds a post again whose number never arrived. */
-const markerOf = ({ startedAt }: Incident): string => `<!-- plainstatus:${String(startedAt)} -->`;
+/** Finds a post again whose number never arrived, and tells the page when it began and about what. */
+const markerOf = ({ parts, startedAt }: Incident): string => `<!-- plainstatus:${String(startedAt)} ${parts.join(",")} -->`;
+const markerStart = ({ startedAt }: Incident): string => `<!-- plainstatus:${String(startedAt)} `;
 
 const textOf = (page: PageConfig, incident: Incident): { body: string; title: string } => {
+    const { post } = TEXTS[page.language ?? "en"];
     const parts = page.parts.filter(({ id }) => incident.parts.includes(id));
     const [only] = parts;
+    const names = parts.map(({ name }) => name).join(", ");
 
     return {
-        body: `Our checks have failed since ${readableTime(incident.startedAt)}: ${parts.map(({ name }) => name).join(", ")}.\n\nThis post opened by itself.\n\n${markerOf(incident)}`,
-        title: only && parts.length === 1 ? (only.problem ?? `Problem with: ${only.name}`) : `Several parts of ${page.name} do not work`,
+        body: `${post.body(readableTime(page, incident.startedAt), names)}\n\n${markerOf(incident)}`,
+        title: only && parts.length === 1 ? (only.problem ?? post.one(only.name)) : post.several(page.name),
     };
 };
 
@@ -112,7 +123,7 @@ export const updatePosts = async (
     if (incident.post === "wanted") {
         // An answer that got lost: the post can be there already. Anyone can write the marker into an issue, but no one else is a bot here.
         const recent = await call<Issue[]>(token, "GET", `${issues}?state=all&per_page=100&since=${new Date(incident.startedAt).toISOString()}`);
-        const found = recent?.find(({ body, user }) => user?.type === "Bot" && body?.includes(markerOf(incident)));
+        const found = recent?.find(({ body, user }) => user?.type === "Bot" && body?.includes(markerStart(incident)));
         const issue = found ?? (await call<Issue>(token, "POST", issues, textOf(page, incident)));
 
         if (!issue) {
@@ -129,10 +140,11 @@ export const updatePosts = async (
 
     // Closed or deleted by hand: it is the owner's now.
     if (issue?.state === "open" && incident.endedAt !== null) {
+        const { duration, post } = TEXTS[page.language ?? "en"];
         const minutes = Math.round((incident.endedAt - incident.startedAt) / 60_000);
 
         await call(token, "PATCH", path, {
-            body: `${issue.body ?? ""}\n\nIt works again since ${readableTime(incident.endedAt)}, after ${String(minutes)} minutes.`,
+            body: `${issue.body ?? ""}\n\n${post.end(readableTime(page, incident.endedAt), duration(minutes))}\n\n<!-- plainstatus-end:${String(incident.endedAt)} -->`,
             state: "closed",
             state_reason: "completed",
         });
