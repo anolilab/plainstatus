@@ -9,7 +9,7 @@ import type { PublicStatus } from "../src/rules.ts";
 import type { Texts } from "../src/texts.ts";
 import type { Clock } from "./clock.ts";
 import { createClock } from "./clock.ts";
-import { dotFor } from "./dot.ts";
+import { signFor } from "./dot.ts";
 import { ArchivePage, StatusPage } from "./page.tsx";
 import type { Answer } from "./say.ts";
 import { freshen, isOutdated, say } from "./say.ts";
@@ -134,7 +134,7 @@ const LiveStatus = ({ built, texts }: { built: Built; texts: Texts }) => {
         const { title, tone } = say(fresh, { clock, data, now, texts });
 
         document.title = `${title} ${data.name} ${texts.status()}`;
-        document.querySelector("link[rel=icon]")?.setAttribute("href", dotFor(tone));
+        document.querySelector("link[rel=icon]")?.setAttribute("href", signFor(tone, data.icon));
     });
 
     return <StatusPage answer={fresh} clock={clock} data={data} now={now} texts={texts} />;

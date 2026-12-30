@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ResolvedPage } from "./config.ts";
+import { brandPaths } from "./config.ts";
 import type { NewApp } from "./github-app.ts";
 import { createApp } from "./github-app.ts";
 import { installationOf } from "./posts.ts";
@@ -297,7 +298,7 @@ export const setup = async (folder: string, written: string[], readPage: () => P
         return;
     }
 
-    await saveFiles(folder, written, tools);
+    await saveFiles(folder, [...written, ...brandPaths(page.brand)], tools);
 
     if (!(await pushFiles(page, tools))) {
         tools.say(`Nothing was put on GitHub. To be asked again: ${tools.again}`);

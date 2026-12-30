@@ -49,6 +49,8 @@ reports on.
 
 ## If you want
 
+- **Your own look.** Fill in `brand` in `status.config.ts` and run `npm run preview`: it shows the page on this computer, in every state. Your files go into
+  this repository, or the page cannot be built.
 - **A message to you.** Add `webhook: { format: "slack", url: secret("WEBHOOK_URL") }` to `status.config.ts` ("discord", "text" and "json" work too), run
   `npx wrangler secret put WEBHOOK_URL`, then `npm run deploy`.
 - **Deploys by GitHub.** Store a Cloudflare token (template "Edit Cloudflare Workers", and "D1: Edit") as the repository secret `CLOUDFLARE_API_TOKEN`.

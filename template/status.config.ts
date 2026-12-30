@@ -15,6 +15,15 @@ export default definePage({
     timeZone: "{{timeZone}}",
     language: "{{language}}",
 
+    // Your look. Files lie beside this one, such as in a folder "brand". `npm run preview` shows it on this computer.
+    // brand: {
+    //     logo: "brand/logo.svg", // or a PNG. With the name in it: logoHasName: true
+    //     icon: "brand/icon.svg", // for the browser's tab
+    //     light: { background: "#ffffff", text: "#111111", accent: "#0044cc" }, // and `dark`
+    //     credit: false, // takes away "Powered by plainstatus"
+    // },
+    // links: [{ text: "Imprint", url: "https://example.com/imprint" }],
+
     parts: [
         // A redirect is not followed: write the address it leads to.
         { id: "site", name: "Website", problem: "The website does not open", check: http("{{site}}") },

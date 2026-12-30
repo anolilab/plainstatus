@@ -280,16 +280,6 @@ it("the built page does not name a hidden part, whatever a post says", () => {
     expect(JSON.stringify(files)).not.toMatch(HIDDEN);
 });
 
-describe("the logo", () => {
-    const build = (logo: string) => () => buildSite({ ...page, answer: "" }, { comments: [], issues: [] }, { logo, now: NOW, render: () => "" });
-
-    it("may have styles or the colour of the text, not both: the page would refuse the styles", () => {
-        expect(build('<svg><path fill="currentColor" style="stroke:red"/></svg>')).toThrow("both currentColor and styles");
-        expect(build("<svg><style>.a{fill:red}</style></svg>")).not.toThrow();
-        expect(build('<svg><path fill="currentColor"/></svg>')).not.toThrow();
-    });
-});
-
 describe("GitHub", () => {
     it("is read to the last page", async () => {
         const asked: string[] = [];

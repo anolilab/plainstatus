@@ -5,11 +5,14 @@ import { escapeMarkup as escape } from "../src/escape.ts";
 import type { Built } from "../src/page.ts";
 import { TEXTS } from "../src/texts.ts";
 import { createClock } from "./clock.ts";
-import { dotFor } from "./dot.ts";
+import { signFor } from "./dot.ts";
 import { ArchivePage, StatusPage } from "./page.tsx";
 
 /** The script and its words belong together. A browser that kept one of them from before an update must not mix them. */
 const VERSION = `v=${encodeURIComponent((import.meta as unknown as { env: { VERSION: string } }).env.VERSION)}`;
+
+// eslint-disable-next-line no-secrets/no-secrets -- a word of the web.
+const LARGE_CARD = '<meta name="twitter:card" content="summary_large_image">';
 
 export const render = ({ builtAt, data }: Built): string => {
     const texts = TEXTS[data.language];
@@ -25,16 +28,27 @@ export const render = ({ builtAt, data }: Built): string => {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escape(policy)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="${data.look ?? "light dark"}">
 <meta name="referrer" content="no-referrer">
 <title>${escape(data.view === "archive" ? `${texts.archive_title()} · ${title}` : title)}</title>
 <meta name="description" content="${escape(texts.about({ name: data.name }))}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${escape(title)}">
 <meta property="og:description" content="${escape(texts.about({ name: data.name }))}">
-<meta property="og:url" content="${escape(data.url)}">
-<link rel="icon" href="${escape(dotFor("unknown"))}">
-<link rel="stylesheet" href="./assets/page.css">
+<meta property="og:url" content="${escape(data.url)}">${
+        data.image === undefined
+            ? ""
+            : `
+<meta property="og:image" content="${escape(new URL(data.image, data.url).href)}">
+${LARGE_CARD}`
+    }
+<link rel="icon" href="${escape(data.icon ?? signFor("unknown"))}">
+<link rel="stylesheet" href="./assets/page.css">${
+        data.style === undefined
+            ? ""
+            : `
+<link rel="stylesheet" href="./assets/brand.css?v=${data.style}">`
+    }
 <link rel="alternate" type="application/atom+xml" title="${escape(title)}" href="./feed.xml">
 <link rel="modulepreload" id="texts" href="./assets/${data.language}.js?${VERSION}">
 <script type="module" src="./assets/page.js?${VERSION}"></script>

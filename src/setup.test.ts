@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { Brand } from "./config.ts";
 import { http, resolvePage } from "./config.ts";
 import { setup } from "./setup.ts";
 import type { RunOptions, Tools } from "./terminal.ts";
@@ -63,7 +64,7 @@ const createRemote = async (): Promise<void> => {
 };
 
 /** A computer with a real Git, on which nothing was done yet. `answers` say what another command says instead of nothing. */
-const computer = (answers: Answers = {}, replies: Record<string, string> = {}, over: Partial<Tools> = {}) => {
+const computer = (answers: Answers = {}, replies: Record<string, string> = {}, over: Partial<Tools> = {}, own: typeof page & { brand?: Brand } = page) => {
     const asked: string[] = [];
     const ran: string[] = [];
     const said: string[] = [];
@@ -134,7 +135,7 @@ const computer = (answers: Answers = {}, replies: Record<string, string> = {}, o
         ...over,
     };
 
-    return { asked, inputs, ran, said, start: async () => await setup(place.folder, WRITTEN, async () => page, tools) };
+    return { asked, inputs, ran, said, start: async () => await setup(place.folder, WRITTEN, async () => own, tools) };
 };
 
 /** What GitHub and Cloudflare say after a first run. */
@@ -185,6 +186,17 @@ describe("setup", { timeout: 20_000 }, () => {
         expect(ran.filter((line) => line.startsWith("gh repo create") || line.includes("--method"))).toEqual([]);
         expect((await git(["rev-parse", "main"], place.remote)).output).toBe(before);
         expect([asked, inputs]).toEqual([[], []]);
+    });
+
+    it("publishes the brand's files, or the page could not be built there", async () => {
+        await mkdir(join(place.folder, "brand"));
+        await Promise.all(["logo.svg", "draft.svg"].map(async (name) => await writeFile(join(place.folder, "brand", name), "<svg/>")));
+        await computer({}, {}, {}, { ...page, brand: { logo: "brand/logo.svg" } }).start();
+
+        const published = await namesOn(place.remote);
+
+        expect(published).toContain("brand/logo.svg");
+        expect(published).not.toContain("brand/draft.svg");
     });
 
     it("publishes no file it does not know", async () => {

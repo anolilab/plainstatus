@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { readBrand } from "./brand.ts";
 import type { Render } from "./build.ts";
 import { buildSite, writeSite } from "./build.ts";
 import type { PageConfig, ResolvedPage } from "./config.ts";
@@ -11,17 +12,20 @@ import { resolvePage } from "./config.ts";
 import { readIssues } from "./github.ts";
 import type { Given } from "./init.ts";
 import { answersFrom, filesOf, findAddress, init } from "./init.ts";
+import { preview, SCENES } from "./preview.ts";
 import { isYes, NO_ADDRESS, setup } from "./setup.ts";
 import { createTools } from "./terminal.ts";
 import { watch } from "./watch.ts";
 
 const HELP = `plainstatus init [folder]    Writes everything a new status page needs into a new folder, and puts it online if you want.
 plainstatus setup            Puts it online: the checker, the page and the App. It goes on where it stopped.
+plainstatus preview          Shows the page on this computer, with made-up results. It needs nothing online.
 plainstatus build            Reads the issues of the page's repository and writes the page.
 plainstatus watch            Looks whether the checker still checks, and opens an issue when it does not.
 
   --config <file>   Default: status.config.ts
   --out <folder>    Where build writes. Default: site
+  --port <number>   Where preview listens. Default: 4321
 
 For init without questions:
   --name --site [--repository] [--url] [--author] [--time-zone] [--language de]
@@ -35,6 +39,7 @@ const OPTIONS = {
     language: { type: "string" },
     name: { type: "string" },
     out: { default: "site", type: "string" },
+    port: { default: "4321", type: "string" },
     repository: { type: "string" },
     site: { type: "string" },
     "time-zone": { type: "string" },
@@ -45,8 +50,9 @@ type Page = Required<Pick<ResolvedPage, "answer" | "posts">> & ResolvedPage;
 
 const inPackage = (path: string): string => fileURLToPath(new URL(path, import.meta.url).href);
 
-const readConfig = async (file: string): Promise<Required<Pick<ResolvedPage, "posts">> & ResolvedPage> => {
-    const { default: config } = (await import(pathToFileURL(resolve(file)).href)) as { default: PageConfig };
+/** A module is read once, so `version` makes it another one after a change. */
+const readConfig = async (file: string, version = ""): Promise<Required<Pick<ResolvedPage, "posts">> & ResolvedPage> => {
+    const { default: config } = (await import(`${pathToFileURL(resolve(file)).href}${version}`)) as { default: PageConfig };
     const page = resolvePage(config);
 
     if (page.posts === undefined) {
@@ -71,7 +77,7 @@ const build = async (configFile: string, out: string): Promise<void> => {
     const assets = inPackage("page");
     const { render } = (await import(pathToFileURL(join(assets, "server.js")).href)) as { render: Render };
     const { files, mistakes } = buildSite(page, await readIssues(page.posts.repository, process.env["GITHUB_TOKEN"]), {
-        logo: page.logo === undefined ? undefined : await readFile(resolve(dirname(configFile), page.logo), "utf8"),
+        brand: await readBrand(page.brand, dirname(configFile)),
         now: Date.now(),
         render,
     });
@@ -88,6 +94,27 @@ const build = async (configFile: string, out: string): Promise<void> => {
     }
 
     console.log(`Wrote ${out}`);
+};
+
+const show = async (configFile: string, port: string): Promise<void> => {
+    const { render } = (await import(pathToFileURL(inPackage("page/server.js")).href)) as { render: Render };
+    const { address } = await preview({
+        assets: inPackage("page/assets"),
+        folder: dirname(configFile),
+        port: Number(port),
+        readPage: async () => {
+            const { mtimeMs } = await stat(configFile);
+
+            return await readConfig(configFile, `?${String(mtimeMs)}`);
+        },
+        render,
+    });
+
+    console.log(`The page with made-up results. Change ${configFile} or the brand's files, and load it again.\n`);
+
+    for (const scene of SCENES) {
+        console.log(`  ${address}/${scene}/`);
+    }
 };
 
 const putOnline = async (folder: string, configFile: string): Promise<void> => {
@@ -167,6 +194,10 @@ const run = async (): Promise<void> => {
         }
         case "init": {
             await start(folder, values, values.config);
+            break;
+        }
+        case "preview": {
+            await show(values.config, values.port);
             break;
         }
         case "setup": {

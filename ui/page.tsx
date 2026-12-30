@@ -21,22 +21,35 @@ const Time = ({ children, value }: { children: ComponentChildren; value: string 
 );
 
 /** The owner's own file, read by their own build. In the page it takes the colour of the text. A picture may have styles of its own. */
-const Logo = ({ svg }: { svg: string }) =>
-    svg.includes("currentColor") ? (
-        <span aria-hidden="true" class="[&>svg]:h-4 [&>svg]:w-auto" dangerouslySetInnerHTML={{ __html: svg }} />
-    ) : (
-        <img alt="" class="h-4 w-auto" src={`data:image/svg+xml,${encodeURIComponent(svg)}`} />
-    );
+const Logo = ({ name, source }: { /** When the logo is all that says it. */ name?: string; source: string }) => {
+    // On a phone a wide one gets smaller, and leaves the button its room.
+    const size = name === undefined ? "h-4 flex-none" : "h-6 min-w-0 shrink object-contain object-left";
+
+    if (source.includes("currentColor") && !source.startsWith("data:")) {
+        return (
+            <span
+                aria-hidden={name === undefined}
+                aria-label={name}
+                class={name === undefined ? "flex-none [&>svg]:h-4 [&>svg]:w-auto" : "min-w-0 shrink [&>svg]:h-6 [&>svg]:max-w-full"}
+                dangerouslySetInnerHTML={{ __html: source }}
+                role={name === undefined ? undefined : "img"}
+            />
+        );
+    }
+
+    return <img alt={name ?? ""} class={`${size} w-auto`} src={source.startsWith("data:") ? source : `data:image/svg+xml,${encodeURIComponent(source)}`} />;
+};
 
 const Header = () => {
     const { data, texts } = useShow();
 
     return (
         <header class="flex items-center justify-between gap-4 py-[18px] text-[0.9375rem]">
-            <a class="inline-flex items-center gap-2 font-semibold no-underline" href="./">
-                {data.logo !== undefined && <Logo svg={data.logo} />}
-                <span>
-                    {data.name} <span class="font-normal text-quiet">{texts.status()}</span>
+            <a class="flex min-w-0 items-center gap-2 font-semibold no-underline" href="./">
+                {data.logo !== undefined && <Logo name={data.logoHasName ? data.name : undefined} source={data.logo} />}
+                <span class={data.logoHasName ? "flex-none" : "min-w-0 wrap-anywhere"}>
+                    {!data.logoHasName && `${data.name} `}
+                    <span class="font-normal text-quiet">{texts.status()}</span>
                 </span>
             </a>
             <Subscribe />
@@ -180,7 +193,7 @@ const Posts = ({ children, empty, posts, title }: { children?: ComponentChildren
 
 /** What every page has: its name on top, and at the bottom `note`, the product and who made this. */
 const Frame = ({ children, more, note, scene }: { children: ComponentChildren; more?: ComponentChildren; note: ComponentChildren; scene: Scene }) => {
-    const { hasCredit, home, name } = scene.data;
+    const { hasCredit, home, links = [], name } = scene.data;
 
     return (
         <Show.Provider value={scene}>
@@ -190,7 +203,16 @@ const Frame = ({ children, more, note, scene }: { children: ComponentChildren; m
                 <footer>
                     <div class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
                         {note}
-                        {home !== undefined && <a href={home}>{scene.texts.open({ name })}</a>}
+                        {(home !== undefined || links.length > 0) && (
+                            <span class="flex flex-wrap gap-x-5 gap-y-1.5">
+                                {home !== undefined && <a href={home}>{scene.texts.open({ name })}</a>}
+                                {links.map(({ text, url }) => (
+                                    <a href={url} key={url}>
+                                        {text}
+                                    </a>
+                                ))}
+                            </span>
+                        )}
                     </div>
                     {more}
                     {hasCredit && <Credit />}

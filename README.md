@@ -59,6 +59,7 @@ It asks two questions, and Enter is enough for the others. Then it puts everythi
 - **Planned work is no outage:** announce it, and no alarm goes off while it lasts
 - **A message to you** in Slack, Discord or anywhere else when something is down, and when it is over
 - **A guard:** GitHub looks once an hour whether the checks still run
+- **Your own look:** logo, colours, font, icon and links, and not a word of ours
 - **The page stays up** when your product and the checks do not, as it lives somewhere else
 - Eight languages, light and dark, an Atom feed, and an archive of everything that happened
 - No cookies, no account, no server of ours, and nothing loaded from others
@@ -126,6 +127,30 @@ const suppliers: Supplier[] = [
 
 It explains and never decides: your part is as your own check found it. It reads `{ "status": { "indicator": "minor" } }`, which many services offer, and the JSON of a page like this one. For anything else give it a `read`, as in `http`. One that does not answer said nothing.
 
+### Your own look
+
+The page can carry any brand. Nothing on it says plainstatus then, and nothing has to be written in CSS.
+
+```ts
+const brand: Brand = {
+    credit: false, // no "Powered by plainstatus"
+    font: "brand/font.woff2", // a variable font
+    icon: "brand/icon.svg", // for the tab. A dot on it says when something is wrong
+    image: "brand/share.png", // where someone shares the page, 1200 by 630
+    light: { accent: "#0b5d5e", background: "#fbf6ec", text: "#1d2b2a" }, // and `dark`
+    logo: "brand/logo.svg", // or PNG, JPEG, WebP
+    logoHasName: true, // so the name is not written beside it
+};
+```
+
+Everything may be left out. The other colours are mixed from your two or three, so that everybody can read them, and an accent for one look is moved until it fits the other. Colours nobody could read are refused, with one that would do.
+
+```bash
+npm run preview
+```
+
+shows the page on your computer in every state, with made-up results. Change something and load it again. `look: "light"` keeps the page in one look, and `links` puts your imprint and your privacy page at the bottom.
+
 ### For your own programs
 
 `GET /<page>.svg` is a badge, and `GET /<page>.json` everything the page knows:
@@ -162,9 +187,9 @@ This is a promise: fields may be added, but none is changed or taken away. Look 
 | `timeZone` | The clocks that planned work is written for, such as `"Europe/Berlin"`. Visitors see their own |
 | `contact` | An address or `mailto:` for people for whom something does not work although the page says it does |
 | `home` | A link to your product |
-| `logo` | An SVG file. Use `currentColor` in it, for light and dark |
+| `links` | More links at the bottom: `[{ text: "Imprint", url: "https://example.com/imprint" }]` |
 | `webhook` | `{ format: "slack", url: secret("WEBHOOK_URL") }`, or `"discord"`, `"text"`, `"json"` |
-| `credit` | `false` takes away “Powered by plainstatus” |
+| `brand` | [Your own look](#your-own-look) |
 
 A part has `slowAfter` as well: the milliseconds after which an answer is slow, five seconds if you say nothing.
 

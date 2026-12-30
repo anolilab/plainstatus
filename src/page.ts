@@ -45,12 +45,22 @@ export interface PageData {
     /** Whether the page names what it was made with. */
     hasCredit: boolean;
     home?: string;
+    /** The brand's own sign for the tab, as a `data:` address. */
+    icon?: string;
+    /** The file that is shown where someone shares the page. */
+    image?: string;
     language: Language;
-    /** The product's own SVG. */
+    links?: { text: string; url: string }[];
+    /** The brand's SVG as it is, or another picture as a `data:` address. */
     logo?: string;
+    logoHasName?: boolean;
+    /** Only this one. */
+    look?: "dark" | "light";
     name: string;
     parts: PagePart[];
     posts: Post[];
+    /** The version of the brand's style, when it has one. */
+    style?: string;
     timeZone: string;
     /** The page's own address, with a slash at its end. */
     url: string;
