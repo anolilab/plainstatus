@@ -34,7 +34,7 @@ const Line = ({ canCopy, text }: { canCopy: boolean; text: string }) => {
                     }}
                     type="button"
                 >
-                    <span aria-live="polite">{isCopied ? texts.copied : texts.copy}</span>
+                    <span aria-live="polite">{isCopied ? texts.copied() : texts.copy()}</span>
                 </button>
             )}
         </div>
@@ -62,22 +62,22 @@ export const Subscribe = () => {
                 <svg aria-hidden="true" class="size-4 flex-none fill-none stroke-current stroke-[1.7] [stroke-linecap:round]" viewBox="0 0 16 16">
                     <path d="M3 8.2A4.8 4.8 0 0 1 7.8 13M3 3.6A9.4 9.4 0 0 1 12.4 13M3.4 12.6h.1" />
                 </svg>
-                <span class="max-[22rem]:hidden">{texts.feed}</span>
-                <span class="min-[22.01rem]:hidden">{texts.feedShort}</span>
+                <span class="max-[22rem]:hidden">{texts.feed()}</span>
+                <span class="min-[22.01rem]:hidden">{texts.feed_short()}</span>
             </button>
             <div
-                aria-label={texts.feed}
+                aria-label={texts.feed()}
                 class="absolute top-[4.25rem] right-[calc(max(0px,(100%-940px)/2)+clamp(20px,5vw,40px))] left-auto m-0 w-[min(24rem,calc(100vw-40px))] rounded-xl border border-edge bg-page p-4 text-[0.9375rem] text-ink shadow-[0_8px_28px_rgb(0_0_0/16%)]"
                 id="subscribe"
                 popover="auto"
                 role="dialog"
             >
-                <p>{texts.feedHow}</p>
+                <p>{texts.feed_how()}</p>
                 <Line canCopy={canCopy} text={feed} />
-                <p class="mt-4">{texts.feedSlack}</p>
+                <p class="mt-4">{texts.feed_slack()}</p>
                 <Line canCopy={canCopy} text={`/feed subscribe ${feed}`} />
                 <p class="mt-4 text-sm text-quiet">
-                    <a href="./feed.xml">{texts.feedOpen}</a>
+                    <a href="./feed.xml">{texts.feed_open()}</a>
                 </p>
             </div>
         </>

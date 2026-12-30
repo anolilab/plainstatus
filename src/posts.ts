@@ -97,7 +97,7 @@ const openPost = async ({ issues, page, send, token }: Desk, incident: Incident)
         recent.find(({ body, user }) => user?.type === "Bot" && body?.includes(startOf(incident))) ??
         (await askGitHub<IssueAnswer>(send, {
             body: {
-                body: `${TEXTS[page.language].post.body(readableTime(page, incident.startedAt), names.join(", "))}\n\n${writeStart(incident)}`,
+                body: `${TEXTS[page.language].post_body({ parts: names.join(", "), since: readableTime(page, incident.startedAt) })}\n\n${writeStart(incident)}`,
                 labels: [LABEL],
                 title: titleOf(page, incident),
             },
@@ -111,10 +111,10 @@ const openPost = async ({ issues, page, send, token }: Desk, incident: Incident)
 };
 
 const endOf = (page: ResolvedPage, incident: Incident & { endedAt: number }): string => {
-    const { post } = TEXTS[page.language];
-    const time = readableTime(page, incident.endedAt);
+    const texts = TEXTS[page.language];
+    const since = readableTime(page, incident.endedAt);
 
-    return partsOf(page, incident).length === 0 ? post.gone(time) : post.end(time, durationOf(page, incident));
+    return partsOf(page, incident).length === 0 ? texts.post_gone({ since }) : texts.post_end({ duration: durationOf(page, incident), since });
 };
 
 const closePost = async ({ issues, page, send, token }: Desk, incident: Incident & { endedAt: number }, issue: number): Promise<Incident> => {

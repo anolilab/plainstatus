@@ -6,14 +6,11 @@ import { LABEL, readMarks } from "./marker.ts";
 import type { Post, Update } from "./page.ts";
 import { isCalledOff } from "./page.ts";
 import type { Planned } from "./planned.ts";
+import { TEXTS } from "./texts.ts";
 
 /** The headings of the issue forms, in every language there is. */
-const HEADINGS = {
-    ends: ["ends", "ende"],
-    parts: ["parts", "teile"],
-    starts: ["starts", "beginn"],
-    text: ["what happens", "was passiert"],
-} as const;
+const FIELDS = ["ends", "parts", "starts", "text"] as const;
+const HEADINGS = Object.values(TEXTS).flatMap((texts) => FIELDS.map((field) => [field, texts[`form_${field}`]().toLowerCase()] as const));
 
 /** What a form writes for a field that was left empty. */
 const EMPTY = "_No response_";
@@ -60,12 +57,13 @@ export const readTime = (text: string, timeZone: string): string | undefined => 
     return new Date(written - offsetOf(guess, timeZone)).toISOString();
 };
 
-type Sections = Partial<Record<keyof typeof HEADINGS, string>>;
+type Field = (typeof FIELDS)[number];
+type Sections = Partial<Record<Field, string>>;
 
 const sectionsOf = (body: string): { rest: string; sections: Sections } => {
     const sections: Sections = {};
     const rest: string[] = [];
-    let current: keyof typeof HEADINGS | undefined;
+    let current: Field | undefined;
 
     for (const line of body.replaceAll(COMMENT, "").replaceAll("\r\n", "\n").split("\n")) {
         const heading = line.startsWith(HEADING) ? line.slice(HEADING.length).trim().toLowerCase() : undefined;
@@ -78,7 +76,7 @@ const sectionsOf = (body: string): { rest: string; sections: Sections } => {
             }
         } else {
             // A heading ends in a remark, such as "Starts (Berlin time)".
-            current = (Object.keys(HEADINGS) as (keyof typeof HEADINGS)[]).find((key) => HEADINGS[key].some((name) => heading.startsWith(name)));
+            [current] = HEADINGS.find(([, name]) => heading.startsWith(name)) ?? [];
 
             if (!current) {
                 rest.push(line);

@@ -1,9 +1,13 @@
 /** Times in the page's language and on one zone's clocks: the page's own while it is built, then the visitor's. */
+import { durationIn, localeOf } from "../src/locale.ts";
+
 export interface Clock {
     /** The checker's days are days in UTC, wherever the visitor is. */
     date: (day: string) => string;
     /** "12 December", with the year when it is another one. */
     day: (time: string) => string;
+    /** "2 days 3 hours". */
+    duration: (minutes: number) => string;
     /** Everything there is to say about a moment, with the visitor's zone and UTC. */
     full: (time: string) => string;
     /** "14:31", or with its day when that is not today. */
@@ -15,7 +19,7 @@ export interface Clock {
 }
 
 export const createClock = (language: string, timeZone: string, now: number): Clock => {
-    const locale = language === "en" ? "en-GB" : language;
+    const locale = localeOf(language);
     const format = (options: Intl.DateTimeFormatOptions) => {
         const formatter = new Intl.DateTimeFormat(locale, { timeZone, ...options });
 
@@ -39,6 +43,7 @@ export const createClock = (language: string, timeZone: string, now: number): Cl
                 new Date(date),
             ),
         day,
+        duration: (minutes) => durationIn(language, minutes),
         full: (moment) => `${full(moment)} (${utc.format(new Date(moment))} UTC)`,
         moment: (moment) => (dayWithYear(moment) === dayWithYear(now) ? time(moment) : `${day(moment)}, ${time(moment)}`),
         time,

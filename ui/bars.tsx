@@ -5,7 +5,7 @@ import { DAY, DAYS_SHOWN } from "../src/limits.ts";
 import type { Post } from "../src/page.ts";
 import type { Day } from "../src/rules.ts";
 import type { LivePart } from "./live.ts";
-import { useShow } from "./show.ts";
+import { stateWord, useShow } from "./show.ts";
 
 /** Days that fit on a phone. */
 export const SHORT = 30;
@@ -72,8 +72,8 @@ const Card = ({ date, rows }: { date: string; rows: Row[] }) => {
 
         const say = (state: "down" | "slow", minutes: number): string =>
             rows.length > 1
-                ? `${name}: ${texts.states[state].toLocaleLowerCase(data.language)}, ${texts.duration(minutes)}`
-                : `${texts.states[state]}: ${texts.duration(minutes)}`;
+                ? `${name}: ${stateWord(texts, state).toLocaleLowerCase(data.language)}, ${clock.duration(minutes)}`
+                : `${stateWord(texts, state)}: ${clock.duration(minutes)}`;
 
         return [
             ...(day.down > 0 ? [<span class="text-bad">{say("down", day.down)}</span>] : []),
@@ -82,7 +82,7 @@ const Card = ({ date, rows }: { date: string; rows: Row[] }) => {
     });
 
     if (lines.length === 0) {
-        lines.push(days.some(({ day }) => day) ? texts.noProblem : texts.notChecked);
+        lines.push(days.some(({ day }) => day) ? texts.no_problem() : texts.not_checked());
     }
 
     return (
@@ -189,7 +189,9 @@ export const Bars = ({ name, rows }: { name: string; /** One part, or all of a g
             }}
             ref={root}
         >
-            {checked.size > 0 && rows.every(({ days }) => days.every((day) => !isBad(day))) && <p class="sr-only">{texts.barLabel(name, checked.size)}</p>}
+            {checked.size > 0 && rows.every(({ days }) => days.every((day) => !isBad(day))) && (
+                <p class="sr-only">{texts.bar_label({ days: checked.size, part: name })}</p>
+            )}
             <div class="flex h-[26px] items-end gap-0.5">
                 {dates.map((date, index) => {
                     const day = checked.get(date);
@@ -201,8 +203,8 @@ export const Bars = ({ name, rows }: { name: string; /** One part, or all of a g
                     }
 
                     const spoken = [
-                        ...(day.down > 0 ? [`${texts.states.down} ${texts.duration(day.down)}`] : []),
-                        ...(day.slow > 0 ? [`${texts.states.slow} ${texts.duration(day.slow)}`] : []),
+                        ...(day.down > 0 ? [`${texts.state_down()} ${clock.duration(day.down)}`] : []),
+                        ...(day.slow > 0 ? [`${texts.state_slow()} ${clock.duration(day.slow)}`] : []),
                     ].join(", ");
 
                     return (

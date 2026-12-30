@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PageData, Post } from "../src/page.ts";
 import type { Day, PublicState, PublicStatus } from "../src/rules.ts";
+import { TEXTS } from "../src/texts.ts";
 import { createClock } from "./clock.ts";
 import { Prose } from "./prose.tsx";
 import type { Answer } from "./say.ts";
@@ -58,7 +59,7 @@ const withDay = (over: Partial<Day>): PublicStatus => {
         parts: parts.map((part, index) => (index === 0 ? { ...part, days: [{ checked: 1440, day: "2026-12-25", down: 0, slow: 0, ...over }] } : part)),
     };
 };
-const sentence = (answer: Answer, posts: Post[] = []) => say({ ...data, posts }, answer, clock, NOW);
+const sentence = (answer: Answer, posts: Post[] = []) => say(answer, { clock, data: { ...data, posts }, now: NOW, texts: TEXTS.en });
 
 describe("the big sentence", () => {
     it.each<[string, Answer, string, string]>([
@@ -120,7 +121,7 @@ describe("the big sentence", () => {
     it("names the group of a part", () => {
         const parts = data.parts.map((part) => (part.id === "files" ? { ...part, group: "Documents" } : part));
 
-        expect(say({ ...data, parts }, status("works", "slow"), clock, NOW).title).toBe("Files (Documents): slow.");
+        expect(say(status("works", "slow"), { clock, data: { ...data, parts }, now: NOW, texts: TEXTS.en }).title).toBe("Files (Documents): slow.");
     });
 
     it("tells the last problem, or since when there was none", () => {
@@ -138,7 +139,7 @@ describe("the big sentence", () => {
 
     it("does not call the oldest day it keeps the first one it checked", () => {
         expect(sentence(withDay({ day: "2026-10-02" })).detail).toBe("No problem in the last 90 days.");
-        expect(say({ ...data, hasArchive: true }, status(), clock, NOW).detail).toBe("No problem in the last 90 days.");
+        expect(say(status(), { clock, data: { ...data, hasArchive: true }, now: NOW, texts: TEXTS.en }).detail).toBe("No problem in the last 90 days.");
     });
 });
 

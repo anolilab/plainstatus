@@ -2,7 +2,6 @@ import type { ComponentChildren } from "preact";
 
 import type { Post } from "../src/page.ts";
 import { isCalledOff, isOver, minutesOf } from "../src/page.ts";
-import { TEXTS } from "../src/texts.ts";
 import { Chevron } from "./chevron.tsx";
 import { Credit } from "./credit.tsx";
 import { joinParts } from "./live.ts";
@@ -37,7 +36,7 @@ const Header = () => {
             <a class="inline-flex items-center gap-2 font-semibold no-underline" href="./">
                 {data.logo !== undefined && <Logo svg={data.logo} />}
                 <span>
-                    {data.name} <span class="font-normal text-quiet">{texts.status}</span>
+                    {data.name} <span class="font-normal text-quiet">{texts.status()}</span>
                 </span>
             </a>
             <Subscribe />
@@ -46,8 +45,9 @@ const Header = () => {
 };
 
 const Say = ({ answer }: { answer: Answer }) => {
-    const { clock, data, now, texts } = useShow();
-    const said = say(data, answer, clock, now);
+    const show = useShow();
+    const { clock, data, now, texts } = show;
+    const said = say(answer, show);
     const isBadNow = said.tone === "down" || said.tone === "slow";
 
     return (
@@ -55,8 +55,8 @@ const Say = ({ answer }: { answer: Answer }) => {
             {said.since !== undefined && (
                 <div class="mb-3">
                     <Sign tone={said.tone}>
-                        {texts.since} <Time value={said.since}>{clock.moment(said.since)}</Time>
-                        {isBadNow && `, ${texts.duration(Math.max(1, Math.round((now - Date.parse(said.since)) / 60_000)))}`}
+                        {texts.since()} <Time value={said.since}>{clock.moment(said.since)}</Time>
+                        {isBadNow && `, ${clock.duration(Math.max(1, Math.round((now - Date.parse(said.since)) / 60_000)))}`}
                     </Sign>
                 </div>
             )}
@@ -71,11 +71,11 @@ const Say = ({ answer }: { answer: Answer }) => {
             {said.detail !== undefined && said.detail !== "" && <p class="mt-2 text-[0.9375rem] text-quiet">{said.detail}</p>}
             {data.contact !== undefined && said.tone === "works" && (
                 <p class="mt-2 text-[0.9375rem]">
-                    <a href={data.contact}>{texts.contact}</a>
+                    <a href={data.contact}>{texts.contact()}</a>
                 </p>
             )}
             <noscript>
-                <p class="mt-2 text-[0.9375rem] text-quiet">{texts.noScript}</p>
+                <p class="mt-2 text-[0.9375rem] text-quiet">{texts.no_script()}</p>
             </noscript>
         </section>
     );
@@ -89,10 +89,10 @@ const When = ({ post }: { post: Post }) => {
             <>
                 <Time value={post.startsAt}>{`${clock.day(post.startsAt)}, ${clock.time(post.startsAt)}`}</Time>
                 {post.endsAt === null ? (
-                    `. ${texts.endUnknown}`
+                    `. ${texts.end_unknown()}`
                 ) : (
                     <>
-                        {` ${texts.to} `}
+                        {` ${texts.to()} `}
                         <Time value={post.endsAt}>
                             {clock.day(post.endsAt) === clock.day(post.startsAt)
                                 ? clock.time(post.endsAt)
@@ -105,12 +105,12 @@ const When = ({ post }: { post: Post }) => {
         );
     }
 
-    const lasted = isOver(post, now) ? texts.duration(minutesOf(post, now)) : texts.stillOpen;
+    const lasted = isOver(post, now) ? clock.duration(minutesOf(post, now)) : texts.still_open();
 
     return (
         <>
             <Time value={post.startsAt}>{clock.day(post.startsAt)}</Time>
-            {`, ${isCalledOff(post) ? texts.calledOff : lasted}`}
+            {`, ${isCalledOff(post) ? texts.called_off() : lasted}`}
         </>
     );
 };
@@ -164,7 +164,7 @@ const Posts = ({ children, empty, posts, title }: { children?: ComponentChildren
 
 /** What every page has: its name on top, and at the bottom `note`, the product and who made this. */
 const Frame = ({ children, more, note, scene }: { children: ComponentChildren; more?: ComponentChildren; note: ComponentChildren; scene: Scene }) => {
-    const { hasCredit, home, language, name } = scene.data;
+    const { hasCredit, home, name } = scene.data;
 
     return (
         <Show.Provider value={scene}>
@@ -174,7 +174,7 @@ const Frame = ({ children, more, note, scene }: { children: ComponentChildren; m
                 <footer>
                     <div class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
                         {note}
-                        {home !== undefined && <a href={home}>{TEXTS[language].open(name)}</a>}
+                        {home !== undefined && <a href={home}>{scene.texts.open({ name })}</a>}
                     </div>
                     {more}
                     {hasCredit && <Credit />}
@@ -190,10 +190,10 @@ const HowWeCheck = () => {
     return (
         <details class="group pb-3 text-sm text-quiet">
             <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
-                {texts.howQuestion}
+                {texts.how_question()}
                 <Chevron class="group-open:rotate-180" />
             </summary>
-            <p class="mt-1 max-w-[62ch] text-pretty">{texts.howAnswer}</p>
+            <p class="mt-1 max-w-[62ch] text-pretty">{texts.how_answer()}</p>
         </details>
     );
 };
@@ -203,10 +203,10 @@ const LastCheck = ({ at }: { at: string | null | undefined }) => {
 
     return (
         <span>
-            {texts.checked}{" "}
+            {texts.checked()}{" "}
             {typeof at === "string" && (
                 <>
-                    {texts.lastCheck} <Time value={at}>{clock.moment(at)}</Time> {clock.zone(at)}.
+                    {texts.last_check()} <Time value={at}>{clock.moment(at)}</Time> {clock.zone(at)}.
                 </>
             )}
         </span>
@@ -214,8 +214,7 @@ const LastCheck = ({ at }: { at: string | null | undefined }) => {
 };
 
 export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => {
-    const { data, now } = scene;
-    const texts = TEXTS[data.language];
+    const { data, now, texts } = scene;
     const status = typeof answer === "object" ? answer : undefined;
     const isAhead = (post: Post): boolean => post.kind === "planned" && !isOver(post, now);
     const ahead = data.posts.filter((post) => isAhead(post)).toReversed();
@@ -226,11 +225,11 @@ export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => 
         <Frame more={<HowWeCheck />} note={<LastCheck at={status?.checkedAt} />} scene={scene}>
             <Say answer={answer} />
             <Parts parts={joinParts(data.parts, status)} phase={answer === "asking" ? "asking" : phase} />
-            {ahead.length > 0 && <Posts posts={ahead} title={texts.planned} />}
-            <Posts empty={texts.nothingYet} posts={behind} title={texts.happened}>
+            {ahead.length > 0 && <Posts posts={ahead} title={texts.planned()} />}
+            <Posts empty={texts.nothing_yet()} posts={behind} title={texts.happened()}>
                 {data.hasArchive && (
                     <p class="mt-6">
-                        <a href="./archive.html">{texts.archive}</a>
+                        <a href="./archive.html">{texts.archive()}</a>
                     </p>
                 )}
             </Posts>
@@ -240,13 +239,12 @@ export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => 
 
 /** Every post there is. It asks nobody. */
 export const ArchivePage = (scene: Scene) => {
-    const { data } = scene;
-    const texts = TEXTS[data.language];
+    const { data, texts } = scene;
 
     return (
-        <Frame note={<a href="./">{texts.back}</a>} scene={scene}>
-            <h1 class="pt-11 pb-9 text-[clamp(2rem,6vw,3rem)] leading-none font-semibold tracking-[-0.04em] text-balance">{texts.archiveTitle}</h1>
-            <Posts empty={texts.nothingYet} posts={data.posts} title={texts.happened} />
+        <Frame note={<a href="./">{texts.back()}</a>} scene={scene}>
+            <h1 class="pt-11 pb-9 text-[clamp(2rem,6vw,3rem)] leading-none font-semibold tracking-[-0.04em] text-balance">{texts.archive_title()}</h1>
+            <Posts empty={texts.nothing_yet()} posts={data.posts} title={texts.happened()} />
         </Frame>
     );
 };

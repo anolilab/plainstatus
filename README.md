@@ -97,7 +97,7 @@ A check wants a 200 (`accept` for others) and follows no redirect: write the add
 
 | Setting | What it does |
 | --- | --- |
-| `language` | `"en"` or `"de"` |
+| `language` | `"en"` or `"de"`. [Add yours](#add-a-language) |
 | `timeZone` | The clocks that planned work is written for, such as `"Europe/Berlin"`. Visitors see their own |
 | `contact` | An address or `mailto:` for people for whom something does not work although the page says it does |
 | `home` | A link to your product |
@@ -153,6 +153,14 @@ pnpm test
 
 [AGENTS.md](AGENTS.md) holds the rules that must stay true, and [ROADMAP.md](ROADMAP.md) what comes next.
 
+### Add a language
+
+1. Copy [`messages/en.json`](messages/en.json) to `messages/fr.json` and translate the right side. Keep what stands in brackets: `{name}` is filled in later.
+2. Add `"fr"` to `locales` in [`project.inlang/settings.json`](project.inlang/settings.json).
+3. Run `pnpm test`. It names every text that is missing. `pnpm demo` shows the page.
+
+Plurals are written like `{days, plural, one {# day ago} other {# days ago}}`, with as many forms as your language has. Dates, times and durations need no translation.
+
 <details>
 <summary><strong>Layout and checks</strong></summary>
 
@@ -160,6 +168,7 @@ pnpm test
 | --- | --- |
 | `src` | The checker, the rules, the posts, the build and the command line |
 | `ui` | The page: Preact and Tailwind |
+| `messages` | Every word, one file for each language |
 | `template` | What `init` writes |
 | `docs/brand` | The source of the pictures on this page, drawn by `pnpm pictures` |
 

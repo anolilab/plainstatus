@@ -10,9 +10,9 @@ import { ArchivePage, StatusPage } from "./page.tsx";
 
 export const render = ({ builtAt, data }: Built): string => {
     const texts = TEXTS[data.language];
-    const title = `${data.name} ${texts.status}`;
+    const title = `${data.name} ${texts.status()}`;
     const source = JSON.stringify({ builtAt, data }).replaceAll("<", String.raw`\u003c`);
-    const scene = { clock: createClock(data.language, data.timeZone, builtAt), data, now: builtAt };
+    const scene = { clock: createClock(data.language, data.timeZone, builtAt), data, now: builtAt, texts };
     // Only its own files, and the checker. The bars' heights are set by the script, which this allows.
     const policy = `default-src 'none'; connect-src 'self' ${new URL(data.answer).origin}; font-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'`;
 
@@ -24,15 +24,16 @@ export const render = ({ builtAt, data }: Built): string => {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>${escape(data.view === "archive" ? `${texts.archiveTitle} · ${title}` : title)}</title>
-<meta name="description" content="${escape(texts.about(data.name))}">
+<title>${escape(data.view === "archive" ? `${texts.archive_title()} · ${title}` : title)}</title>
+<meta name="description" content="${escape(texts.about({ name: data.name }))}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${escape(title)}">
-<meta property="og:description" content="${escape(texts.about(data.name))}">
+<meta property="og:description" content="${escape(texts.about({ name: data.name }))}">
 <meta property="og:url" content="${escape(data.url)}">
 <link rel="icon" href="${escape(dotFor("unknown"))}">
 <link rel="stylesheet" href="./assets/page.css">
 <link rel="alternate" type="application/atom+xml" title="${escape(title)}" href="./feed.xml">
+<link rel="modulepreload" href="./assets/${data.language}.js">
 <script type="module" src="./assets/page.js"></script>
 </head>
 <body>

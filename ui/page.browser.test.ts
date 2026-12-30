@@ -54,7 +54,7 @@ describe("the page", () => {
         ["groups", 390, "dark", "Preview (Files): slow.", "slow"],
         ["groups", 320, "light", "Preview (Files): slow.", "slow"],
         ["new", 768, "light", "Example works.", "works"],
-        ["german", 390, "dark", "AI answers are slow.", "slow"],
+        ["de", 390, "dark", "AI answers are slow.", "slow"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
     ] as const)("%s at %d px, %s", async (path, width, colorScheme, title, tone) => {
         const context = await running.browser.newContext({ colorScheme, timezoneId: "America/New_York", viewport: { height: 900, width } });

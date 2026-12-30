@@ -3,7 +3,7 @@
 A status page that does not guess. `src/config.ts` is what a user writes, `src/rules.ts` decides, `src/checks.ts` asks, `src/posts.ts` writes issues,
 `src/worker.ts` runs one minute. `src/issues.ts` turns issues into posts, `src/build.ts` and `src/cli.ts` write the page's files, and `ui/` is the
 page: Preact, Tailwind, `say.ts` for the big sentence. `src/github.ts` is the one GitHub client, `src/marker.ts` the one format of the hidden lines in a
-post, `src/limits.ts` holds what checker and page must agree on, and `resolvePage` is the one place for defaults.
+post, `src/limits.ts` holds what checker and page must agree on, `messages/` every word in every language, and `resolvePage` is the one place for defaults.
 
 ## INVARIANTS
 
@@ -38,6 +38,8 @@ post, `src/limits.ts` holds what checker and page must agree on, and `resolvePag
 - **`template/` is what `init` writes**, and `pnpm example` uses it, so it cannot rot. `{{word}}` is a place to fill in, GitHub's `${{ … }}` is not. A file
   called `.gitignore` never gets into an npm package, so it is `gitignore` there.
 - **A secret is never logged**, a webhook's address included: `fetch` puts it into its errors. The log shows an error's message only, not what is inside.
+- **Every word stands in `messages/<language>.json`**, never in the code. `pnpm texts` turns the files into functions (`src/paraglide`, not in Git), and
+  so do `install`, `build` and `test`. The page loads its own language only, so nothing in `ui/` but `server.tsx` may import `TEXTS`.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.
 
 ## COMMANDS

@@ -11,17 +11,18 @@ const TIMEOUT_MS = 5000;
 const JSON_TYPE = "application/json";
 
 const messageOf = (page: ResolvedPage, incident: Incident): string => {
-    const { message } = TEXTS[page.language];
+    const texts = TEXTS[page.language];
+    const { name } = page;
 
     if (!isOver(incident)) {
-        return message.down(page.name, titleOf(page, incident), readableTime(page, incident.startedAt));
+        return texts.message_down({ name, since: readableTime(page, incident.startedAt), title: titleOf(page, incident) });
     }
 
-    const end = readableTime(page, incident.endedAt);
+    const since = readableTime(page, incident.endedAt);
 
     return partsOf(page, incident).length === 0
-        ? message.gone(page.name, end)
-        : message.over(page.name, titleOf(page, incident), end, durationOf(page, incident));
+        ? texts.message_gone({ name, since })
+        : texts.message_over({ duration: durationOf(page, incident), name, since, title: titleOf(page, incident) });
 };
 
 const FORMATS: Record<Webhook["format"], { body: (text: string, page: ResolvedPage, incident: Incident) => string; type: string }> = {
