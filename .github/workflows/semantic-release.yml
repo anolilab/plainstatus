@@ -9,6 +9,8 @@
             -   "next-major"
             -   "alpha"
             -   "beta"
+    # When a run was missed. It releases what is there since the last one, and nothing when that is nothing.
+    "workflow_dispatch":
 
 "permissions":
     "contents": "read" # for checkout
