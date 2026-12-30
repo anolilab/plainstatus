@@ -60,7 +60,7 @@ const postsOn = (posts: Post[], rows: Row[], date: string, now: number): Post[] 
 };
 
 const Card = ({ date, rows }: { date: string; rows: Row[] }) => {
-    const { clock, data, now, texts } = useShow();
+    const { clock, data, language, now, texts } = useShow();
     const posts = postsOn(data.posts, rows, date, now);
     const days = rows.map(({ days: all, name }) => {
         return { day: all.find((entry) => entry.day === date), name };
@@ -72,7 +72,7 @@ const Card = ({ date, rows }: { date: string; rows: Row[] }) => {
 
         const say = (state: "down" | "slow", minutes: number): string =>
             rows.length > 1
-                ? `${name}: ${stateWord(texts, state).toLocaleLowerCase(data.language)}, ${clock.duration(minutes)}`
+                ? `${name}: ${stateWord(texts, state).toLocaleLowerCase(language)}, ${clock.duration(minutes)}`
                 : `${stateWord(texts, state)}: ${clock.duration(minutes)}`;
 
         return [

@@ -35,13 +35,13 @@ const inline = (text: string): ComponentChildren[] => {
 };
 
 /** The paragraphs of an update. `before` stands at the start of the first one. */
-export const Prose = ({ before, class: className, text }: { before?: ComponentChildren; class?: string; text: string }) => (
+export const Prose = ({ before, class: className, lang, text }: { before?: ComponentChildren; class?: string; lang?: string; text: string }) => (
     <>
         {text
             .replaceAll("\r\n", "\n")
             .split(PARAGRAPHS)
             .map((paragraph, index) => (
-                <p class={className} key={index}>
+                <p class={className} key={index} lang={lang}>
                     {index === 0 && before}
                     {paragraph.split("\n").map((line, row) => (
                         <>

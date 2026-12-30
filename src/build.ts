@@ -10,6 +10,8 @@ import type { CommentAnswer, IssueAnswer } from "./github.ts";
 import { plannedFrom, postsFrom } from "./issues.ts";
 import { DAY, DAYS_SHOWN } from "./limits.ts";
 import type { Built, PageData, Post } from "./page.ts";
+import type { Language } from "./texts.ts";
+import { TEXTS } from "./texts.ts";
 
 export type Render = (built: Built) => string;
 
@@ -28,7 +30,7 @@ export const buildSite = (
     const { mistakes, posts } = postsFrom(page, issues, comments);
     const isRecent = ({ endsAt }: Post): boolean => endsAt === null || now - Date.parse(endsAt) < DAYS_SHOWN * DAY;
     const recent = posts.filter((post) => isRecent(post));
-    const { answer, contact, home, language, links, name, timeZone, url } = page;
+    const { answer, contact, home, language, languages = Object.keys(TEXTS) as Language[], links, name, timeZone, url } = page;
     const shared: Omit<PageData, "posts" | "view"> = {
         ...brand.data,
         answer,
@@ -36,6 +38,7 @@ export const buildSite = (
         hasArchive: recent.length < posts.length,
         home,
         language,
+        languages: [...new Set([language, ...languages])],
         links,
         name,
         // Never the checks: this is written into the page.

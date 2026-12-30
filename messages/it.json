@@ -32,6 +32,7 @@
     "how_answer": "Interroghiamo ogni parte una volta al minuto. Un controllo fallito non cambia nulla: una parte non funziona dopo tre minuti negativi di fila e torna a funzionare dopo tre positivi. Un problema breve, o che riguarda solo poche persone, qui non compare. Quando non possiamo controllare, questa pagina lo dice.",
     "how_question": "Come controlliamo?",
     "is_down": "{name} non funziona.",
+    "language": "Lingua",
     "last_check": "Ultimo controllo:",
     "last_problem": "Ultimo problema: {day}, {duration}.",
     "message_down": "{name}: {title}. Inizio: {since}.",

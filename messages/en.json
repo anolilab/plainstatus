@@ -32,6 +32,7 @@
     "how_answer": "We ask each part once a minute. One failed check changes nothing: a part is down after three failed minutes in a row, and works again after three good ones. A short problem, or one that only a few people have, does not show here. When we cannot check, this page says so.",
     "how_question": "How do we check?",
     "is_down": "{name} does not work.",
+    "language": "Language",
     "last_check": "Last check",
     "last_problem": "Last problem: {day}, {duration}.",
     "message_down": "{name}: {title}. Since {since}.",

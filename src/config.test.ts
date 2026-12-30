@@ -99,6 +99,11 @@ describe("the configuration", () => {
         ).toThrow("too many for one checker");
     });
 
+    it("refuses a language to switch to that has no texts", () => {
+        expect(() => definePage({ ...page, languages: ["de", "xx" as "de"] })).toThrow('no texts for the language "xx"');
+        expect(() => definePage({ ...page, languages: [] })).not.toThrow();
+    });
+
     it("fills in what may be left out, for one that was written without definePage as well", () => {
         expect(resolvePage({ ...page, checker: "https://checker.example" })).toMatchObject({
             answer: "https://checker.example/example.json",

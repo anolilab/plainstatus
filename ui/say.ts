@@ -15,6 +15,8 @@ export type Answer = PublicStatus | "asking" | "new" | "offline" | "silent";
 export interface Said {
     /** Small and quiet, below the text. */
     detail?: string;
+    /** The title and the text are the owner's, in the owner's language. */
+    isWritten?: true;
     since?: string;
     text?: string;
     title: string;
@@ -162,6 +164,7 @@ const fromPost = (scene: Scene, post: Post, answer: Answer): Said => {
 
     return {
         detail: [written, besidePost(scene, post, answer)].filter(Boolean).join(" "),
+        isWritten: true,
         since: post.startsAt,
         text: newest?.text,
         title: asSentence(post.title),

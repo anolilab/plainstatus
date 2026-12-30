@@ -129,6 +129,8 @@ export interface PageConfig {
     id: string;
     /** Default: "en". */
     language?: Language;
+    /** Which ones a visitor may change to. Default: all there are. An empty list takes the switch away. */
+    languages?: Language[];
     /** More links at the bottom, such as your imprint and your privacy page. */
     links?: Link[];
     /** What the page is about: the name of your product. */
@@ -256,6 +258,7 @@ const problemsOf = ({
     home,
     id,
     language = "en",
+    languages = [],
     links = [],
     parts,
     posts,
@@ -275,7 +278,9 @@ const problemsOf = ({
             .filter(({ url: address }) => !isAddress(address))
             .map(({ text, url: address }) => `the link "${text}" leads to "${address}", which is no address`),
         ...(contact === undefined || isAddress(contact) ? [] : [`the contact "${contact}" is neither a web address nor mailto:`]),
-        ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}", only for ${Object.keys(TEXTS).join(", ")}`]),
+        ...[language, ...languages]
+            .filter((entry) => !Object.keys(TEXTS).includes(entry))
+            .map((entry) => `there are no texts for the language "${entry}", only for ${Object.keys(TEXTS).join(", ")}`),
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(posts ? problemsOfPosts(posts) : []),
         ...(webhook ? problemsOfWebhook(webhook) : []),

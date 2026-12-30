@@ -284,6 +284,22 @@ it("the built page does not name a hidden part, whatever a post says", () => {
     expect(JSON.stringify(files)).not.toMatch(HIDDEN);
 });
 
+it.each([
+    [undefined, 8],
+    [["en", "de"] as const, 2],
+    [[], 1],
+])("the page offers the languages of its configuration, and always its own first: %s", (languages, count) => {
+    const { files } = buildSite(
+        { ...page, answer: "", language: "de", languages: languages && [...languages] },
+        { comments: [], issues: [] },
+        { now: NOW, render: () => "" },
+    );
+    const { data } = JSON.parse(String(files["page.json"])) as { data: { languages: string[] } };
+
+    expect(data.languages).toHaveLength(count);
+    expect(data.languages[0]).toBe("de");
+});
+
 describe("GitHub", () => {
     it("is read to the last page", async () => {
         const asked: string[] = [];

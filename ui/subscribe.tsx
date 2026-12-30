@@ -62,8 +62,8 @@ export const Subscribe = () => {
                 <svg aria-hidden="true" class="size-4 flex-none fill-none stroke-current stroke-[1.7] [stroke-linecap:round]" viewBox="0 0 16 16">
                     <path d="M3 8.2A4.8 4.8 0 0 1 7.8 13M3 3.6A9.4 9.4 0 0 1 12.4 13M3.4 12.6h.1" />
                 </svg>
-                <span class="max-[22rem]:hidden">{texts.feed()}</span>
-                <span class="min-[22.01rem]:hidden">{texts.feed_short()}</span>
+                <span class="max-[28rem]:hidden">{texts.feed()}</span>
+                <span class="min-[28.01rem]:hidden">{texts.feed_short()}</span>
             </button>
             <div
                 aria-label={texts.feed()}

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { Built } from "../src/page.ts";
 import type { PublicStatus } from "../src/rules.ts";
-import type { Texts } from "../src/texts.ts";
+import type { Language, Texts } from "../src/texts.ts";
 import type { Clock } from "./clock.ts";
 import { createClock } from "./clock.ts";
 import { signFor } from "./dot.ts";
@@ -31,7 +31,7 @@ const ask = async <T,>(address: string): Promise<T> => {
 };
 
 /** The first picture is the one that was built. Then the visitor's own clock takes over. */
-const useVisitor = ({ builtAt, data }: Built): { clock: Clock; now: number; setNow: (now: number) => void } => {
+const useVisitor = ({ builtAt, data }: Built, language: Language): { clock: Clock; now: number; setNow: (now: number) => void } => {
     const [now, setNow] = useState(builtAt);
     const [zone, setZone] = useState(data.timeZone);
 
@@ -40,7 +40,82 @@ const useVisitor = ({ builtAt, data }: Built): { clock: Clock; now: number; setN
         setNow(Date.now());
     }, []);
 
-    return { clock: createClock(data.language, zone, now), now, setNow };
+    return { clock: createClock(language, zone, now), now, setNow };
+};
+
+/** `own` is the address of the file with the page's own words. */
+interface Live {
+    built: Built;
+    own: string;
+    texts: Texts;
+}
+
+interface Words {
+    language: Language;
+    texts: Texts;
+}
+
+const KEPT = "plainstatus-language";
+
+/** Kept in the visitor's own browser, and sent nowhere. It can be switched off there, and then the choice lasts as long as the page. */
+const recall = (): string | null => {
+    try {
+        return localStorage.getItem(KEPT);
+    } catch {
+        return null;
+    }
+};
+const keep = (language: Language): void => {
+    try {
+        localStorage.setItem(KEPT, language);
+    } catch {
+        // It is asked for again on the next page.
+    }
+};
+
+/** A file for each language beside the page's own, so nobody loads one that is not read. */
+const loadTexts = async (own: string, language: Language): Promise<Texts> => {
+    // Beside its own, and of the same version.
+    const address = new URL(`${language}.js${new URL(own).search}`, own);
+
+    // eslint-disable-next-line jsdoc/check-tag-names -- Vite must leave this address as it is.
+    return (await import(/** @vite-ignore */ address.href)) as Texts;
+};
+
+/** The page is built in its own language. Who chose another one before gets it as soon as the script runs. */
+const useWords = ({ data }: Built, texts: Texts, own: string): Words & { choose?: (language: Language) => void } => {
+    const [words, setWords] = useState<Words>({ language: data.language, texts });
+    const [isReady, setIsReady] = useState(false);
+    const wanted = useRef<Language>(data.language);
+
+    const choose = async (language: Language): Promise<void> => {
+        wanted.current = language;
+
+        try {
+            const chosen = await loadTexts(own, language);
+
+            // A slow file of an earlier choice must not win.
+            if (wanted.current === language) {
+                setWords({ language, texts: chosen });
+                document.documentElement.lang = language;
+                keep(language);
+            }
+        } catch {
+            // Without a network everything stays as it is.
+        }
+    };
+
+    useEffect(() => {
+        const kept = data.languages?.find((language) => language === recall());
+
+        setIsReady(true);
+
+        if (kept !== undefined && kept !== data.language) {
+            choose(kept);
+        }
+    }, []);
+
+    return { ...words, choose: isReady ? choose : undefined };
 };
 
 /** The style was loaded with the page and stays. A new logo could not be seen on the old colours, so both wait for the next visit. */
@@ -48,17 +123,24 @@ const withLookOf = ({ data: { icon, logo, logoHasName, look, style } }: Built, {
     return { builtAt, data: { ...data, icon, logo, logoHasName, look, style } };
 };
 
-const LiveArchive = ({ built, texts }: { built: Built; texts: Texts }) => {
-    const { clock, now } = useVisitor(built);
+const LiveArchive = ({ built, own, texts: ownTexts }: Live) => {
+    const words = useWords(built, ownTexts, own);
+    const { clock, now } = useVisitor(built, words.language);
+    const { data } = built;
 
-    return <ArchivePage clock={clock} data={built.data} now={now} texts={texts} />;
+    useEffect(() => {
+        document.title = `${words.texts.archive_title()} · ${data.name} ${words.texts.status()}`;
+    }, [words.language]);
+
+    return <ArchivePage {...words} clock={clock} data={data} now={now} />;
 };
 
-const LiveStatus = ({ built, texts }: { built: Built; texts: Texts }) => {
+const LiveStatus = ({ built, own, texts: ownTexts }: Live) => {
+    const words = useWords(built, ownTexts, own);
     const [{ data }, setBuilt] = useState(built);
     const [answer, setAnswer] = useState<Answer>("asking");
     const heardAt = useRef(0);
-    const { clock, now, setNow } = useVisitor(built);
+    const { clock, now, setNow } = useVisitor(built, words.language);
 
     useEffect(() => {
         let minutes = 0;
@@ -136,13 +218,13 @@ const LiveStatus = ({ built, texts }: { built: Built; texts: Texts }) => {
             return;
         }
 
-        const { title, tone } = say(fresh, { clock, data, now, texts });
+        const { title, tone } = say(fresh, { ...words, clock, data, now });
 
-        document.title = `${title} ${data.name} ${texts.status()}`;
+        document.title = `${title} ${data.name} ${words.texts.status()}`;
         document.querySelector("link[rel=icon]")?.setAttribute("href", signFor(tone, data.icon));
     });
 
-    return <StatusPage answer={fresh} clock={clock} data={data} now={now} texts={texts} />;
+    return <StatusPage answer={fresh} {...words} clock={clock} data={data} now={now} />;
 };
 
 const root = document.querySelector("#page");
@@ -151,9 +233,8 @@ const words = document.querySelector<HTMLLinkElement>("#texts")?.href;
 
 if (root && source && words) {
     const built = JSON.parse(source) as Built;
-    // A file for each language, so nobody loads the others.
-    // eslint-disable-next-line jsdoc/check-tag-names -- Vite must leave this address as it is.
-    const texts = (await import(/** @vite-ignore */ words)) as Texts;
+    const texts = await loadTexts(words, built.data.language);
+    const live = { built, own: words, texts };
 
-    hydrate(built.data.view === "archive" ? <LiveArchive built={built} texts={texts} /> : <LiveStatus built={built} texts={texts} />, root);
+    hydrate(built.data.view === "archive" ? <LiveArchive {...live} /> : <LiveStatus {...live} />, root);
 }
