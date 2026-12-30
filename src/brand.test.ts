@@ -1,5 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
+import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -69,6 +70,7 @@ describe("a brand", () => {
                 expect(contrastOf(colorOf(name, look), colorOf("page", look)), `${name} at ${look}`).toBeGreaterThanOrEqual(4.5);
             }
 
+            expect(contrastOf(colorOf("ink", look), colorOf("step", look)), `text on a step at ${look}`).toBeGreaterThanOrEqual(4.5);
             expect(contrastOf(colorOf("edge", look), colorOf("page", look))).toBeGreaterThanOrEqual(3);
         }
     });
@@ -84,6 +86,8 @@ describe("a brand", () => {
 
         expect(data.look).toBe("light");
         expect(files["assets/brand.css"]).toContain("html{color-scheme:light}");
+        // Its colours as well: those of the page itself follow the device.
+        expect(files["assets/brand.css"]).toContain("--color-page:light-dark(#f4f4f2,#0e0f11)");
     });
 
     it("brings its own font, and nothing that only calls itself one", async () => {
@@ -100,6 +104,7 @@ describe("a brand", () => {
         expect((await withFile("logo.PNG", "png", { logo: "logo.PNG" })).data.logo).toBe("data:image/png;base64,cG5n");
         await expect(withFile("logo.gif", "gif", { logo: "logo.gif" })).rejects.toThrow("is no picture a browser shows");
         await expect(withFile("big.png", "x".repeat(70_000), { logo: "big.png" })).rejects.toThrow('"big.png" has 70 KB');
+        await expect(withFile("big.svg", `<svg>${"x".repeat(70_000)}</svg>`, { logo: "big.svg" })).rejects.toThrow('"big.svg" has 70 KB');
         await expect(readBrand({ logo: "brand/none.svg" }, place.folder)).rejects.toThrow('The brand names "brand/none.svg", and there is no such file');
     });
 
@@ -123,7 +128,12 @@ describe("a brand", () => {
 
         expect(withBrand({ light: { text: "navy" } })).toThrow('color "navy" is not written as #rrggbb');
         expect(withBrand({ logo: "../logo.svg" })).toThrow('file "../logo.svg" must lie beside the configuration');
-        expect(withBrand({ icon: "/icon.svg" })).toThrow("must lie beside");
+
+        for (const icon of ["/icon.svg", "./../icon.svg", "brand/../../icon.svg", String.raw`C:\\icon.svg`]) {
+            expect(withBrand({ icon }), icon).toThrow("must lie beside");
+        }
+
+        expect(withBrand({ icon: "./brand/my..icon.svg" })).not.toThrow();
         expect(withBrand({ logoHasName: true })).toThrow("no logo");
         expect(withBrand({ dark: { accent: "#abc" }, logo: "brand/logo.svg" })).not.toThrow();
         expect(() => definePage({ ...page, links: [{ text: "Imprint", url: "imprint" }] })).toThrow('the link "Imprint" leads to "imprint"');
@@ -162,6 +172,18 @@ describe("the preview", () => {
         const answers = await Promise.all(["assets/en.json", "nothing.html"].map(async (path) => await fetch(`${address}/down/${path}`)));
 
         expect(answers.map((answer) => answer.status)).toEqual([200, 404]);
+    });
+
+    it("lives on after a request that is no address", async () => {
+        const address = await start();
+        const status = await new Promise((_resolve) => {
+            get({ host: "127.0.0.1", path: "//", port: new URL(address).port }, (response) => {
+                _resolve(response.statusCode);
+            });
+        });
+
+        expect(status).toBe(302);
+        expect((await fetch(address)).status).toBe(200);
     });
 
     it("shows files of the page only", async () => {

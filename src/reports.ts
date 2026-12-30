@@ -21,7 +21,8 @@ const WORDS = new Set<string>(["down", "slow", "works"] satisfies Reading[]);
 
 export const isReporting = (part: PartConfig): part is ReportPart => part.check.kind === "report";
 
-const canReport = ({ check }: ReportPart, env: Record<string, unknown>): boolean => typeof env[check.token.secret] === "string";
+/** Somebody can: the Worker has the token. */
+export const canReport = ({ check }: ReportPart, env: Record<string, unknown>): boolean => typeof env[check.token.secret] === "string";
 const isLate = ({ check }: ReportPart, { at }: Report, now: number): boolean => now - at > check.every * MINUTE;
 
 /** One reading per part. None as long as it never reported, and when nobody could: both say nothing about the part. */
@@ -50,7 +51,7 @@ export const readReports = (parts: ReportPart[], reports: Report[], env: Record<
 
 /**
  * The last word of each part. One from a time when nobody could report is forgotten, or the part would be late at once: its token was missing, or it
- * was not in the configuration (`known` holds those that were in the last minute).
+ * was not in the configuration (`known` holds those that reported themselves in the minute before).
  */
 export const loadReports = async (
     env: Record<string, unknown> & { DB: D1Database },

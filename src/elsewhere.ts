@@ -6,6 +6,9 @@ import { MINUTE } from "./limits.ts";
 /** In turn, a minute each: a part is down after three failed minutes, so both of them looked by then. */
 const PLACES = ["weur", "enam"] as const;
 
+/** For the way there and back. */
+const GRACE = 1000;
+
 /**
  * Asks what it is told to ask. Cloudflare runs it as a Durable Object, as only these can be told where to be. It keeps nothing, and nobody but the
  * checker can reach it.
@@ -43,16 +46,17 @@ export const fetchElsewhere = (env: Record<string, unknown>, send: Io["fetch"], 
 
     return async (url, init) => {
         const headers = new Headers(init.headers);
+        // It gives up there at the time a part has, and we wait a little longer. So when nothing came back, it was not the part that took so long.
+        const signal = AbortSignal.timeout(timeout + GRACE);
         let response: Response;
 
-        // It gives up before we do. So when nothing came from there in time, it was not the part that took so long.
-        headers.set(Elsewhere.TIMEOUT, String(Math.round(timeout * 0.8)));
+        headers.set(Elsewhere.TIMEOUT, String(Math.round(timeout)));
 
         try {
             // A new one each time: one that failed once stays broken.
-            response = await namespace.get(namespace.idFromName(place), { locationHint: place }).fetch(url, { ...init, headers });
+            response = await namespace.get(namespace.idFromName(place), { locationHint: place }).fetch(url, { ...init, headers, signal });
         } catch {
-            if (init.signal?.aborted) {
+            if (signal.aborted) {
                 throw new CannotSay("unclear", "the second look from elsewhere did not come back");
             }
 

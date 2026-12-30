@@ -61,7 +61,8 @@ const lookOf = (look: "dark" | "light", colors: BrandColors = {}, otherAccent?: 
 const styleOf = ({ dark, light, look }: Brand, font: string | undefined): string => {
     const lines: string[] = [];
 
-    if (dark || light) {
+    // One look needs its colours as well: those in `page.css` follow the visitor's device, whatever the page says.
+    if (dark || light || look) {
         const [day, night] = [lookOf("light", light, dark?.accent), lookOf("dark", dark, light?.accent)];
         const colors = Object.entries(day).map(([name, color]) => `--color-${name}:light-dark(${color},${night[name] ?? color})`);
 
@@ -80,6 +81,14 @@ const styleOf = ({ dark, light, look }: Brand, font: string | undefined): string
     }
 
     return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+};
+
+const checkSize = (path: string, content: Buffer): void => {
+    if (content.length > LARGEST) {
+        throw new Error(
+            `"${path}" has ${String(Math.round(content.length / 1000))} KB. It stands inside of every page, so make it smaller than ${String(LARGEST / 1000)} KB`,
+        );
+    }
 };
 
 const checkSvg = (svg: string): string => {
@@ -113,17 +122,15 @@ export const readBrand = async (brand: Brand = {}, folder = "."): Promise<BrandF
     const inline = async (path: string): Promise<string> => {
         const { content, type } = await picture(path);
 
-        if (content.length > LARGEST) {
-            throw new Error(
-                `"${path}" has ${String(Math.round(content.length / 1000))} KB. It stands inside of every page, so make it smaller than ${String(LARGEST / 1000)} KB`,
-            );
-        }
+        checkSize(path, content);
 
         return `data:${type};base64,${content.toString("base64")}`;
     };
 
     const svgOf = async (path: string): Promise<string> => {
         const content = await read(path);
+
+        checkSize(path, content);
 
         return checkSvg(content.toString("utf8"));
     };

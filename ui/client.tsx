@@ -43,6 +43,11 @@ const useVisitor = ({ builtAt, data }: Built): { clock: Clock; now: number; setN
     return { clock: createClock(data.language, zone, now), now, setNow };
 };
 
+/** The style was loaded with the page and stays. A new logo could not be seen on the old colours, so both wait for the next visit. */
+const withLookOf = ({ data: { icon, logo, logoHasName, look, style } }: Built, { builtAt, data }: Built): Built => {
+    return { builtAt, data: { ...data, icon, logo, logoHasName, look, style } };
+};
+
 const LiveArchive = ({ built, texts }: { built: Built; texts: Texts }) => {
     const { clock, now } = useVisitor(built);
 
@@ -92,7 +97,7 @@ const LiveStatus = ({ built, texts }: { built: Built; texts: Texts }) => {
             try {
                 const latest = await ask<Built>("./page.json");
 
-                setBuilt((before) => (latest.builtAt > before.builtAt ? latest : before));
+                setBuilt((before) => (latest.builtAt > before.builtAt ? withLookOf(before, latest) : before));
             } catch {
                 // The posts that are there stay.
             }

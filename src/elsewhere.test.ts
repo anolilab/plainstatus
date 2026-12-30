@@ -14,7 +14,15 @@ import { http, secret } from "./config.ts";
 import { Elsewhere } from "./elsewhere.ts";
 
 const MINUTE = 60_000;
-const world = {} as { asked: IncomingMessage[]; elsewhere: DurableObjectNamespace; runtime: Miniflare; server: Server; site: string; status: number };
+const world = {} as {
+    asked: IncomingMessage[];
+    delay: number;
+    elsewhere: DurableObjectNamespace;
+    runtime: Miniflare;
+    server: Server;
+    site: string;
+    status: number;
+};
 
 beforeAll(async () => {
     world.server = createServer((request, response) => {
@@ -25,7 +33,7 @@ beforeAll(async () => {
             return;
         }
 
-        response.writeHead(world.status, { location: "/moved" }).end("Welcome");
+        setTimeout(() => response.writeHead(world.status, { location: "/moved" }).end("Welcome"), world.delay);
     }).listen(0, "127.0.0.1");
     await once(world.server, "listening");
     world.site = `http://127.0.0.1:${String((world.server.address() as AddressInfo).port)}/`;
@@ -46,6 +54,7 @@ afterAll(async () => {
 
 beforeEach(() => {
     world.asked = [];
+    world.delay = 0;
     world.status = 200;
 });
 
@@ -103,6 +112,11 @@ it("still blames itself when nothing at all can be reached, from here or from th
 it("is not asked when the first try from here is good", async () => {
     expect(await readingOf(world.site, { here: async () => new Response() })).toBe("works");
     expect(world.asked).toEqual([]);
+});
+
+it("gives a part there all the time it has", async () => {
+    world.delay = 900;
+    expect(await readingOf(world.site)).toBe("works");
 });
 
 it("follows no redirect there either", async () => {

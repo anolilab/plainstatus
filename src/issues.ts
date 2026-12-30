@@ -17,7 +17,8 @@ const HEADINGS = Object.values(TEXTS).flatMap((texts) => FIELDS.map((field) => [
 const EMPTY = "_No response_";
 const COMMENT = /<!--[\s\S]*?-->/gu;
 const HEADING = "### ";
-const COLON = /:$/u;
+/** Where a remark begins, as in "Starts (Berlin time)", "Ends:" or "Starts - in the night". */
+const REMARK = /[(,:–—-]/u;
 const LIST_MARK = /^[-*] /u;
 const TICKED = /^\[x\] /iu;
 const LINE_BREAK = /\r?\n/u;
@@ -62,8 +63,7 @@ export const readTime = (text: string, timeZone: string): string | undefined => 
 type Field = (typeof FIELDS)[number];
 type Sections = Partial<Record<Field, string>>;
 
-/** Without a remark: "Starts (Berlin time)", "Ends:". */
-const nameOf = (heading: string): string => (heading.split("(", 1)[0] ?? "").trim().replace(COLON, "").toLowerCase();
+const nameOf = (heading: string): string => (heading.split(REMARK, 1)[0] ?? "").trim().toLowerCase();
 
 const sectionsOf = (body: string): { rest: string; sections: Sections } => {
     const sections: Sections = {};

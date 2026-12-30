@@ -220,8 +220,12 @@ describe("a heading", () => {
         expect(posts).toMatchObject([{ kind: "problem", parts: [], updates: [{ text: body }] }]);
     });
 
-    it("of a form may end in a remark", () => {
-        const body = "### Starts (Berlin time)\n\n2027-01-03 06:00\n\n### Ends:\n\n2027-01-03 07:00";
+    it.each([
+        ["Starts (Berlin time)", "Ends:"],
+        ["Début :", "Fin\u{A0}:"],
+        ["Starts - Berlin time", "Ends – in the morning"],
+    ])("of a form may end in a remark: %s, %s", (starts, ends) => {
+        const body = `### ${starts}\n\n2027-01-03 06:00\n\n### ${ends}\n\n2027-01-03 07:00`;
 
         expect(only(issue({ body }))).toMatchObject({ endsAt: "2027-01-03T06:00:00.000Z", kind: "planned", startsAt: "2027-01-03T05:00:00.000Z" });
     });

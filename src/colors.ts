@@ -69,6 +69,7 @@ const STATES = {
 /** Every colour of the page, by the names in `ui/styles.css`. */
 export const paletteOf = ({ accent, background, text }: Look): Record<string, string> => {
     const states = contrastOf(background, "#000000") > contrastOf(background, "#ffffff") ? STATES.light : STATES.dark;
+    const soft = towards(background, text, background, 1.12);
     const between = (contrast: number): string => towards(background, text, background, contrast);
 
     return {
@@ -79,7 +80,8 @@ export const paletteOf = ({ accent, background, text }: Look): Record<string, st
         line: between(1.25),
         page: background,
         quiet: between(READABLE + 1),
-        step: between(1.12),
+        // Text stands on it as well. Where there is no room for a shade, there is none.
+        step: contrastOf(text, soft) >= READABLE ? soft : background,
         ...Object.fromEntries(Object.entries(states).map(([name, color]) => [name, towards(color, text, background, name.endsWith("-fill") ? 2.4 : READABLE)])),
     };
 };

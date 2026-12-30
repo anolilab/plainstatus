@@ -2,7 +2,9 @@
 import { access, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { normalize } from "node:path/posix";
 
+import { readBrand } from "./brand.ts";
 import type { ResolvedPage } from "./config.ts";
 import { brandPaths } from "./config.ts";
 import type { NewApp } from "./github-app.ts";
@@ -98,7 +100,8 @@ const isOwnRepo = async (folder: string, { run }: Tools): Promise<boolean> => {
 };
 
 const linesOf = async ({ run }: Tools, options: string[]): Promise<string[]> => {
-    const { output } = await run("git", options);
+    // A name like "lögo.svg" as it is, and not in quotes.
+    const { output } = await run("git", ["-c", "core.quotePath=false", ...options]);
 
     return output.split("\n").filter(Boolean);
 };
@@ -282,6 +285,10 @@ export const setup = async (folder: string, written: string[], readPage: () => P
     const page = await readPage();
     const { repository } = page.posts;
     const { hostname } = new URL(page.url);
+    const brandFiles = brandPaths(page.brand).map((path) => normalize(path));
+
+    // Better now than in the first build on GitHub, which nobody watches.
+    await readBrand(page.brand, folder);
 
     tools.say("\n1. The checker, on Cloudflare");
     await deployChecker(folder, tools);
@@ -298,7 +305,14 @@ export const setup = async (folder: string, written: string[], readPage: () => P
         return;
     }
 
-    await saveFiles(folder, [...written, ...brandPaths(page.brand)], tools);
+    await saveFiles(folder, [...written, ...brandFiles], tools);
+
+    const saved = new Set(brandFiles.length > 0 ? await linesOf(tools, ["ls-files", "--", ...brandFiles]) : []);
+    const missing = brandFiles.filter((file) => !saved.has(file));
+
+    if (missing.length > 0) {
+        throw new Error(`The page needs ${missing.join(" and ")}, and .gitignore keeps it out of the repository. Change one of them, then: ${tools.again}`);
+    }
 
     if (!(await pushFiles(page, tools))) {
         tools.say(`Nothing was put on GitHub. To be asked again: ${tools.again}`);
