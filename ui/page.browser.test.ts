@@ -86,7 +86,7 @@ describe("the page", () => {
 
         // The tab says the same.
         await expect.poll(async () => await page.locator("link[rel=icon]").getAttribute("href")).toBe(dotFor(tone));
-        expect(await page.title()).toContain(title);
+        await expect.poll(async () => await page.title()).toContain(title);
 
         const { violations } = await new AxeBuilder({ page }).analyze();
 
