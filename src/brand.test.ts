@@ -70,7 +70,10 @@ describe("a brand", () => {
                 expect(contrastOf(colorOf(name, look), colorOf("page", look)), `${name} at ${look}`).toBeGreaterThanOrEqual(4.5);
             }
 
-            expect(contrastOf(colorOf("ink", look), colorOf("step", look)), `text on a step at ${look}`).toBeGreaterThanOrEqual(4.5);
+            for (const name of ["ink", "quiet"]) {
+                expect(contrastOf(colorOf(name, look), colorOf("step", look)), `${name} on a step at ${look}`).toBeGreaterThanOrEqual(4.5);
+            }
+
             expect(contrastOf(colorOf("edge", look), colorOf("page", look))).toBeGreaterThanOrEqual(3);
         }
     });

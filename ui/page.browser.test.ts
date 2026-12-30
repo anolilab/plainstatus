@@ -102,7 +102,7 @@ describe("the page", () => {
         const { violations } = await new AxeBuilder({ page }).analyze();
 
         expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html ?? ""}`)).toEqual([]);
-        expect(await page.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
+        expect(await page.evaluate('document.querySelector("#page").scrollWidth - innerWidth')).toBeLessThanOrEqual(0);
         expect(errors).toEqual([]);
         expect(strangers).toEqual([]);
 
@@ -155,6 +155,21 @@ describe("the page", () => {
         release(undefined);
         await page.getByRole("heading", { level: 1, name: "Example works." }).waitFor();
         expect(await placeOf()).toEqual(before);
+        await page.close();
+    });
+
+    it("ends with the footer at the window's edge, also when there is little to read", async () => {
+        const page = await running.browser.newPage({ viewport: { height: 1600, width: 1440 } });
+
+        await page.goto(`${DEMO}/new/`);
+        await page.getByRole("contentinfo").waitFor();
+        expect(
+            await page.evaluate(`(() => {
+                const { bottom, left, right } = document.querySelector("footer").getBoundingClientRect();
+
+                return [left, right - innerWidth, bottom - innerHeight, document.documentElement.scrollHeight - innerHeight];
+            })()`),
+        ).toEqual([0, 0, 0, 0]);
         await page.close();
     });
 
@@ -330,7 +345,7 @@ describe("the page", () => {
 
             await page.touchscreen.tap((box?.x ?? 0) - 12, (box?.y ?? 0) + 10);
             expect(await card.textContent()).toContain("Down: 18");
-            expect(await page.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
+            expect(await page.evaluate('document.querySelector("#page").scrollWidth - innerWidth')).toBeLessThanOrEqual(0);
 
             if (process.env["SHOTS"]) {
                 await page.screenshot({ path: join(process.env["SHOTS"], "day-320.png") });

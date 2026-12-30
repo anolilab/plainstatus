@@ -54,7 +54,7 @@ ${LARGE_CARD}`
 <script type="module" src="./assets/page.js?${VERSION}"></script>
 </head>
 <body>
-<div id="page">${renderToString(data.view === "archive" ? <ArchivePage {...scene} /> : <StatusPage answer="asking" {...scene} />)}</div>
+<div class="overflow-x-clip" id="page">${renderToString(data.view === "archive" ? <ArchivePage {...scene} /> : <StatusPage answer="asking" {...scene} />)}</div>
 <script type="application/json" id="data">${source}</script>
 </body>
 </html>

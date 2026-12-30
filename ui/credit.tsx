@@ -2,7 +2,7 @@ import { useShow } from "./show.ts";
 
 /** Who made the page. `brand: { credit: false }` in the configuration takes it away. */
 export const Credit = () => (
-    <p class="flex flex-wrap items-center justify-center gap-x-2 border-t border-line py-3 text-sm text-quiet">
+    <p class="mt-5 flex flex-wrap items-center gap-x-2">
         {useShow().texts.powered_by()}
         <a class="inline-flex min-h-6 items-center gap-1.5 font-medium text-ink no-underline hover:underline" href="https://github.com/anolilab/plainstatus">
             {/* The mark of Anolilab, as on anolilab.com. */}
