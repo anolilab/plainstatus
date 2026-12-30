@@ -1,0 +1,17 @@
+# Once a week GitHub opens a pull request when there is something new: for the page and the checker, and for what the workflows use.
+version: 2
+updates:
+    - package-ecosystem: "npm"
+      directory: "/"
+      schedule:
+          interval: "weekly"
+      groups:
+          packages:
+              patterns: ["*"]
+    - package-ecosystem: "github-actions"
+      directory: "/"
+      schedule:
+          interval: "weekly"
+      groups:
+          actions:
+              patterns: ["*"]

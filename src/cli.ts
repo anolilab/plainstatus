@@ -15,6 +15,7 @@ import { answersFrom, filesOf, findAddress, init } from "./init.ts";
 import { preview, SCENES } from "./preview.ts";
 import { isYes, NO_ADDRESS, setup } from "./setup.ts";
 import { createTools } from "./terminal.ts";
+import { renovateHint } from "./updates.ts";
 import { watch } from "./watch.ts";
 
 const HELP = `plainstatus init [folder]    Writes everything a new status page needs into a new folder, and puts it online if you want.
@@ -29,6 +30,7 @@ plainstatus watch            Looks whether the checker still checks, and opens a
 
 For init without questions:
   --name --site [--repository] [--url] [--author] [--time-zone] [--language de]
+  [--updates dependabot | renovate | none]
 
 build and watch use GITHUB_TOKEN.`;
 
@@ -43,6 +45,7 @@ const OPTIONS = {
     repository: { type: "string" },
     site: { type: "string" },
     "time-zone": { type: "string" },
+    updates: { type: "string" },
     url: { type: "string" },
 } as const;
 
@@ -154,6 +157,10 @@ const start = async (into: string | undefined, given: Given, configFile: string)
         await putOnline(folder, configFile);
     } else {
         console.log(`\nWhen you want it online: ${folder === "." ? "" : `cd ${folder} && `}npm install && npm run setup`);
+    }
+
+    if (answers.updates === "renovate") {
+        console.log(`\n${renovateHint(answers.repository)}`);
     }
 };
 

@@ -50,6 +50,14 @@ It needs [Node 24](https://nodejs.org), a Cloudflare account, and [GitHub's comm
 **Your own domain** needs one entry in your DNS: a `CNAME` to `{{owner}}.github.io`, without a proxy in front of it. The page must not depend on what it
 reports on.
 
+## New versions
+
+The page and the checker come as one package, `@anolilab/plainstatus`. When you chose Dependabot or Renovate, a pull request comes once a week if there is
+something new: merge it, and the page is built again. The checker is deployed too if GitHub does that for you (see below), otherwise run `npm run deploy`.
+Renovate needs [its App](https://github.com/apps/renovate) on this repository.
+
+By hand: `npm install @anolilab/plainstatus@latest`, then `npm run deploy`, and push.
+
 ## If you want
 
 - **Your own look.** Fill in `brand` in `status.config.ts` and run `npm run preview`: it shows the page on this computer, in every state. Your files go into

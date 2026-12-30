@@ -6,6 +6,8 @@ import { USER_AGENT } from "./checks.ts";
 import { definePage, http } from "./config.ts";
 import type { Tools } from "./terminal.ts";
 import type { Language } from "./texts.ts";
+import type { Updates } from "./updates.ts";
+import { chooseUpdates, UPDATES_FILES } from "./updates.ts";
 
 export interface Answers {
     author: string;
@@ -15,11 +17,12 @@ export interface Answers {
     /** The address of the product: the first check. */
     site: string;
     timeZone: string;
+    updates: Updates;
     url: string;
 }
 
 /** The answers that were given on the command line. */
-export type Given = Partial<Record<"author" | "language" | "name" | "repository" | "site" | "time-zone" | "url", string>>;
+export type Given = Partial<Record<"author" | "language" | "name" | "repository" | "site" | "time-zone" | "updates" | "url", string>>;
 
 const TIMEOUT_MS = 10_000;
 const NOT_IN_AN_ID = /[^a-z0-9]/u;
@@ -73,6 +76,8 @@ export const answersFrom = async (given: Given, login: string | undefined, ask?:
         throw new Error(`Say these too: ${missing.join(", ")}`);
     }
 
+    const updates = await chooseUpdates(given.updates, ask);
+
     return {
         author,
         language: (given.language ?? "en") as Language,
@@ -80,6 +85,7 @@ export const answersFrom = async (given: Given, login: string | undefined, ask?:
         repository: home,
         site: withScheme(site),
         timeZone: given["time-zone"] ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
+        updates,
         url: withScheme(url),
     };
 };
@@ -170,7 +176,9 @@ export const init = async (template: string, folder: string, version: string, an
         owner,
         version,
     };
-    const files = await filesOf(template);
+    const unwanted = new Set(Object.entries(UPDATES_FILES).flatMap(([updates, file]) => (updates === answers.updates ? [] : [file])));
+    const all = await filesOf(template);
+    const files = all.filter(({ target }) => !unwanted.has(target));
     const taken = await Promise.all(files.map(async ({ target }) => ((await exists(join(folder, target))) ? target : undefined)));
     const there = taken.filter((target) => target !== undefined);
 
