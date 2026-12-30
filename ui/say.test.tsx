@@ -94,6 +94,22 @@ describe("the big sentence", () => {
         expect(sentence(status("planned"), [post()]).detail).toBe("Written at 11:30. Planned work: Website.");
     });
 
+    it("is not taken over by a note, and a note is no last problem", () => {
+        expect(sentence(status(), [post({ weight: "note" })])).toMatchObject({ title: "Example works.", tone: "works" });
+        expect(sentence(status("down"), [post({ weight: "note" })])).toMatchObject({ title: "The website does not open.", tone: "down" });
+        expect(sentence(status(), [post({ endsAt: "2026-12-30T11:30:00Z", weight: "note" })]).detail).toBe(
+            "No problem since we started to check on 25 December.",
+        );
+    });
+
+    it("believes the author that it is an outage, also when the checks see nothing", () => {
+        expect(sentence(status(), [post({ weight: "outage" })])).toMatchObject({
+            detail: "Written at 11:30. Our checks find no problem right now.",
+            tone: "down",
+        });
+        expect(sentence("silent", [post({ weight: "outage" })]).tone).toBe("down");
+    });
+
     it("does not count a part as working that the checker does not know yet", () => {
         const { parts, ...rest } = status();
         const answer = { ...rest, parts: parts.slice(0, 2) };

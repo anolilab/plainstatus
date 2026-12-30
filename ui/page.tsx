@@ -69,6 +69,13 @@ const Say = ({ answer }: { answer: Answer }) => {
             </h1>
             {said.text !== undefined && <Prose class="mt-[18px] max-w-[54ch] text-[1.0625rem] text-pretty" text={said.text} />}
             {said.detail !== undefined && said.detail !== "" && <p class="mt-2 text-[0.9375rem] text-quiet">{said.detail}</p>}
+            {data.posts
+                .filter((post) => post.weight === "note" && !isOver(post, now))
+                .map(({ number, title }) => (
+                    <p class="mt-2 max-w-[54ch] text-[0.9375rem] text-pretty wrap-anywhere" key={number}>
+                        <span class="text-quiet">{texts.weight_note()}:</span> <a href={`#post-${String(number)}`}>{title}</a>
+                    </p>
+                ))}
             {data.contact !== undefined && said.tone === "works" && (
                 <p class="mt-2 text-[0.9375rem]">
                     <a href={data.contact}>{texts.contact()}</a>
@@ -116,7 +123,7 @@ const When = ({ post }: { post: Post }) => {
 };
 
 const PostView = ({ post }: { post: Post }) => {
-    const { clock, data } = useShow();
+    const { clock, data, texts } = useShow();
 
     return (
         <article class="border-b border-line py-[18px] last:border-0 last:pb-0" id={`post-${String(post.number)}`}>
@@ -126,6 +133,7 @@ const PostView = ({ post }: { post: Post }) => {
                 </a>
             </h3>{" "}
             <span class="text-sm text-quiet">
+                {post.weight && `${texts[`weight_${post.weight}`]()}, `}
                 {post.parts.length > 0 &&
                     `${data.parts
                         .filter(({ id }) => post.parts.includes(id))

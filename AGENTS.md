@@ -26,6 +26,7 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 - **One row per page**, and one for each part that reports itself. The free plan allows 100,000 written rows and 5 million read rows a day, and any visitor can ask for the JSON.
 - **Only the named `authors` and the checker's own bot posts are published.** The repository is public. A post's text never becomes markup: `prose.tsx` knows
   links, bold and code, and nothing else.
+- **A note never takes the big sentence, and is no "last problem"** (`isProblem`). An outage is red because a person says so.
 - **Planned work is never guessed.** It silences the checks, so a time or a part nobody can read keeps it off the page, with a mistake that names it.
 - **The page asks the checker and its own address, and says so in its content policy.** Never GitHub: that allows 60 calls an hour for a whole office.
 - **An old "works" is never shown.** After ten minutes without a check the page says that it cannot check, also in the tab's title while it is hidden. An

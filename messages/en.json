@@ -26,6 +26,7 @@
     "form_parts": "Parts",
     "form_starts": "Starts",
     "form_text": "What happens",
+    "form_weight": "How bad",
     "found_by_checks": "Our checks found this. Nobody has written about it yet.",
     "happened": "What happened",
     "how_answer": "We ask each part once a minute. One failed check changes nothing: a part is down after three failed minutes in a row, and works again after three good ones. A short problem, or one that only a few people have, does not show here. When we cannot check, this page says so.",
@@ -71,6 +72,9 @@
     "still_open": "still open",
     "to": "to",
     "until": "Until {time}.",
+    "weight_note": "Note",
+    "weight_outage": "Outage",
+    "weight_problem": "Problem",
     "works": "{name} works.",
     "written_at": "Written at {time}."
 }

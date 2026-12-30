@@ -10,7 +10,7 @@ import type { Planned } from "./planned.ts";
 import { TEXTS } from "./texts.ts";
 
 /** The headings of the issue forms, in every language there is. */
-const FIELDS = ["ends", "parts", "starts", "text"] as const;
+const FIELDS = ["ends", "parts", "starts", "text", "weight"] as const;
 const HEADINGS = Object.values(TEXTS).flatMap((texts) => FIELDS.map((field) => [field, texts[`form_${field}`]().toLowerCase()] as const));
 
 /** What a form writes for a field that was left empty. */
@@ -90,6 +90,12 @@ const sectionsOf = (body: string): { rest: string; sections: Sections } => {
     return { rest: rest.join("\n").trim(), sections: Object.fromEntries(filled) as Sections };
 };
 
+const WEIGHTS = ["note", "outage", "problem"] as const;
+
+/** One of the three words, in any language. Undefined: something else stands there. */
+const weightOf = (text: string): (typeof WEIGHTS)[number] | undefined =>
+    WEIGHTS.find((weight) => Object.values(TEXTS).some((texts) => texts[`weight_${weight}`]().toLowerCase() === text.toLowerCase()));
+
 interface Named {
     ids: string[];
     /** What names nothing here. */
@@ -121,7 +127,7 @@ const partsOf = (page: ResolvedPage, text = ""): Named => {
 };
 
 /** What the kinds of post differ in. */
-interface About extends Pick<Post, "endsAt" | "kind" | "parts" | "startsAt"> {
+interface About extends Pick<Post, "endsAt" | "kind" | "parts" | "startsAt" | "weight"> {
     /** Something an author should repair, although the post appears. */
     mistake?: string;
 }
@@ -146,13 +152,20 @@ const automaticPost = (issue: IssueAnswer, { ids }: Named, { endedAt, parts: mar
 };
 
 /** A problem appears in any case: people need it now, and its parts can be repaired later. */
-const problemPost = (issue: IssueAnswer, { ids, unknown }: Named): About => {
+const problemPost = (issue: IssueAnswer, { ids, unknown }: Named, sections: Sections): About => {
+    const weight = weightOf(sections.weight || "problem");
+    const mistakes = [
+        ...(unknown.length > 0 ? [nobodyIsCalled(unknown)] : []),
+        ...(weight ? [] : [`"${sections.weight ?? ""}" is neither a note, a problem nor an outage`]),
+    ];
+
     return {
         endsAt: issue.closed_at === null ? null : isoOf(issue.closed_at),
         kind: "problem",
-        mistake: unknown.length > 0 ? `is on the page, but ${nobodyIsCalled(unknown)}` : undefined,
+        mistake: mistakes.length > 0 ? `is on the page, but ${mistakes.join(", and ")}` : undefined,
         parts: ids,
         startsAt: isoOf(issue.created_at),
+        ...(weight !== undefined && weight !== "problem" && { weight }),
     };
 };
 
@@ -211,7 +224,7 @@ export const postsFrom = (page: ResolvedPage, issues: IssueAnswer[], comments: C
         if (isAutomatic) {
             about = automaticPost(issue, named, marks, page);
         } else {
-            about = sections.starts === undefined ? problemPost(issue, named) : plannedPost(issue, named, sections, page.timeZone);
+            about = sections.starts === undefined ? problemPost(issue, named, sections) : plannedPost(issue, named, sections, page.timeZone);
         }
 
         if (typeof about === "string") {

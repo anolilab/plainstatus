@@ -18,6 +18,8 @@ export interface Post {
     title: string;
     /** Newest first. */
     updates: Update[];
+    /** How bad it is, when that is not simply a problem. A note is good to know while everything works. */
+    weight?: "note" | "outage";
 }
 
 export interface PagePart {
@@ -57,6 +59,9 @@ export interface PageData {
 
 /** Planned work whose issue was closed before it began. */
 export const isCalledOff = ({ endsAt, kind, startsAt }: Post): boolean => kind === "planned" && endsAt !== null && endsAt <= startsAt;
+
+/** Something that does not work, and not only a note about it. */
+export const isProblem = ({ kind, weight }: Post): boolean => kind === "problem" && weight !== "note";
 
 /** Planned work can stay open as an issue after its end. A problem is over when its issue is closed. */
 export const isOver = ({ endsAt }: Post, now: number): boolean => endsAt !== null && Date.parse(endsAt) <= now;

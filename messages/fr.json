@@ -26,6 +26,7 @@
     "form_parts": "Parties",
     "form_starts": "Début",
     "form_text": "Ce qui se passe",
+    "form_weight": "Gravité",
     "found_by_checks": "Nos vérifications ont trouvé ce problème. Personne n’a encore écrit à ce sujet.",
     "happened": "Ce qui s’est passé",
     "how_answer": "Nous interrogeons chaque partie une fois par minute. Une seule vérification échouée ne change rien : une partie est en panne après trois mauvaises minutes de suite, et fonctionne de nouveau après trois bonnes. Un problème court, ou qui ne touche que quelques personnes, n’apparaît pas ici. Quand nous ne pouvons pas vérifier, cette page le dit.",
@@ -71,6 +72,9 @@
     "still_open": "toujours en cours",
     "to": "à",
     "until": "Fin : {time}.",
+    "weight_note": "Remarque",
+    "weight_outage": "Panne",
+    "weight_problem": "Problème",
     "works": "{name} fonctionne.",
     "written_at": "Écrit : {time}."
 }

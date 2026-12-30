@@ -163,6 +163,7 @@ A part has `slowAfter` as well: the milliseconds after which an answer is slow, 
 | Comment on it | An update, newest first |
 | Close it | It is over, with how long it took |
 | Close it as “not planned” | Nothing: the post is taken back |
+| Choose “How bad” in the form [Problem](template/.github/ISSUE_TEMPLATE/problem.yml) | An outage makes the page red, whatever the checks see. A note stands below the big sentence, which still says that all works |
 | Use the form [Planned work](template/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over |
 
 Only what the `authors` write is published. Links, `**bold**` and `` `code` `` are formatted, everything else stays text. Planned work with a time or a part nobody can read is left out, and the workflow fails, so GitHub tells you.

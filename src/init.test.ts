@@ -62,11 +62,24 @@ describe("init", () => {
     it("writes issue forms that GitHub can read and the page understands", async () => {
         await init(TEMPLATE, place.folder, "^1.2.3", ANSWERS);
 
+        interface Field {
+            default?: number;
+            label: string;
+            options?: string[];
+        }
+
         const fill = async (form: string, words: Record<string, string>): Promise<string> => {
-            const { body } = parse(await read(`.github/ISSUE_TEMPLATE/${form}.yml`)) as { body: { attributes: { label: string } }[] };
+            const { body } = parse(await read(`.github/ISSUE_TEMPLATE/${form}.yml`)) as { body: { attributes: Field }[] };
 
             // As GitHub writes a filled form into the issue.
-            return body.map(({ attributes: { label } }) => `### ${label}\n\n${words[label] ?? "_No response_"}`).join("\n\n");
+            return body
+                .map(({ attributes: { default: chosen, label, options } }) => {
+                    // The number of a choice, as a person clicks it.
+                    const choice = options?.[Number(words[label] ?? chosen)];
+
+                    return `### ${label}\n\n${choice ?? words[label] ?? "_No response_"}`;
+                })
+                .join("\n\n");
         };
         const page = resolvePage({
             id: "example",
@@ -85,14 +98,19 @@ describe("init", () => {
                     number: 1,
                 },
                 { ...issue, body: await fill("problem", { "What happens": "It is slow." }), number: 2 },
+                { ...issue, body: await fill("problem", { "How bad": "0", "What happens": "Look into the spam folder." }), number: 3 },
+                { ...issue, body: await fill("problem", { "How bad": "2", "What happens": "Nothing works." }), number: 4 },
             ],
             [],
         );
 
         expect(mistakes).toEqual([]);
+        expect(posts[1]).not.toHaveProperty("weight");
         expect(posts).toMatchObject([
             { endsAt: "2027-01-03T07:00:00.000Z", kind: "planned", parts: ["site"], updates: [{ text: "We move." }] },
             { kind: "problem", parts: [], updates: [{ text: "It is slow." }] },
+            { updates: [{ text: "Look into the spam folder." }], weight: "note" },
+            { updates: [{ text: "Nothing works." }], weight: "outage" },
         ]);
     });
 

@@ -57,6 +57,7 @@ describe("the page", () => {
         ["groups", 1920, "light", "Preview (Files): slow.", "slow"],
         ["groups", 390, "dark", "Preview (Files): slow.", "slow"],
         ["groups", 320, "light", "Preview (Files): slow.", "slow"],
+        ["note", 390, "light", "Example works.", "works"],
         ["new", 768, "light", "Example works.", "works"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
         // The longest words have the least room.
