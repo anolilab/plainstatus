@@ -10,6 +10,24 @@
             "enabled": false
         },
         {
+            "description": "What we only build and test with changes nothing for users, so it makes no release.",
+            "matchManagers": ["npm", "nvm"],
+            "semanticCommitType": "chore"
+        },
+        {
+            "description": "These end up in the package. In a group of their own, so that no other update hides them.",
+            "groupName": "what users get",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["preact", "preact-render-to-string", "tailwindcss", "@tailwindcss/vite", "@fontsource-variable/geist", "@inlang/paraglide-js", "@inlang/plugin-icu1"],
+            "semanticCommitType": "fix"
+        },
+        {
+            "description": "The same for the folder that `init` writes.",
+            "groupName": "the template",
+            "matchFileNames": ["template/**"],
+            "semanticCommitType": "fix"
+        },
+        {
             "description": "The image holds the browsers of exactly one version of the package.",
             "groupName": "playwright",
             "matchPackageNames": ["playwright", "mcr.microsoft.com/playwright"]
