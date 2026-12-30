@@ -70,6 +70,7 @@
     "state_works": "Werkt",
     "status": "Status",
     "still_open": "nog open",
+    "supplier_trouble": "{name} meldt zelf ook een probleem.",
     "to": "tot",
     "until": "Tot {time}.",
     "weight_note": "Opmerking",

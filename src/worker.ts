@@ -12,6 +12,7 @@ import type { Report } from "./reports.ts";
 import { isReporting, loadReports, readReports, takeReport } from "./reports.ts";
 import type { Incident, PageState, PublicStatus } from "./rules.ts";
 import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
+import { askSuppliers, publicSuppliers } from "./suppliers.ts";
 import { withTables } from "./table.ts";
 import { sendMessage } from "./webhook.ts";
 
@@ -31,7 +32,7 @@ const A_PAGE = { github: 4, message: 1, outside: 1, planned: 1 };
 
 const sum = (calls: Record<string, number>): number => Object.values(calls).reduce((all, count) => all + count, 0);
 
-export const callsFor = (parts: number, pages: number): number => parts * sum(A_PART) + pages * sum(A_PAGE);
+export const callsFor = (parts: number, pages: number, suppliers = 0): number => parts * sum(A_PART) + pages * sum(A_PAGE) + suppliers;
 
 /** What the page says is planned. When it cannot be read, what was known before stays: work does not turn into an outage because the page is slow. */
 const askPlanned = async (page: ResolvedPage, known: Planned[], io: Io, now: number, timeout: number): Promise<Planned[]> => {
@@ -88,7 +89,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
     const app = appOf(env, page.posts?.repository);
     const before = { ...EMPTY_STATE, ...(JSON.parse(row.state) as Partial<PageState>) };
     const reporting = page.parts.filter((part) => isReporting(part));
-    const [planned, asked, reports] = await Promise.all([
+    const [planned, asked, reports, suppliers] = await Promise.all([
         limits.limit(async () => await askPlanned(page, before.planned, io, now, limits.timeout)),
         readParts(
             page.parts.filter((part) => !isReporting(part)),
@@ -97,6 +98,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
             { ...limits, now },
         ),
         reporting.length > 0 ? loadReports(env.DB, page.id) : ([] as Report[]),
+        askSuppliers(page, before, io.fetch, limits.limit),
     ]);
     const state = nextState(before, page.parts, {
         canPost: app !== undefined,
@@ -104,6 +106,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
         now,
         planned,
         readings: { ...asked, ...readReports(reporting, reports, env, now) },
+        suppliers,
     });
 
     if (!(await save(env.DB, page.id, minute, state))) {
@@ -126,10 +129,13 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
     }
 };
 
-export const readStatus = async (page: PageConfig, db: D1Database, now: number): Promise<ReturnType<typeof publicStatus>> => {
+export const readStatus = async (page: PageConfig, db: D1Database, now: number): Promise<PublicStatus> => {
     const row = await withTables(db, async () => await db.prepare("SELECT state FROM page WHERE id = ?").bind(page.id).first<{ state: string }>());
 
-    return publicStatus(shownParts(page), { ...EMPTY_STATE, ...(row && (JSON.parse(row.state) as Partial<PageState>)) }, now);
+    const state: PageState = { ...EMPTY_STATE, ...(row && (JSON.parse(row.state) as Partial<PageState>)) };
+    const status = publicStatus(shownParts(page), state, now);
+
+    return { ...status, suppliers: publicSuppliers(page, state.suppliers, status.parts) };
 };
 
 const io: Io = {
@@ -160,11 +166,14 @@ const badgeAnswer = (page: ResolvedPage, status: PublicStatus | undefined): Resp
 export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
     const pages = configs.map((config) => resolvePage(config));
     const parts = pages.flatMap((page) => page.parts).filter((part) => !isReporting(part));
+    const suppliers = pages.flatMap((page) => page.suppliers ?? []);
     const timeout = timeoutFor(parts.length);
     const [tooSlow] = tooSlowFor(parts, timeout);
 
-    if (callsFor(parts.length, pages.length) > CALLS) {
-        throw new Error(`${String(parts.length)} parts on ${String(pages.length)} pages are too many for one checker. Deploy a second one.`);
+    if (callsFor(parts.length, pages.length, suppliers.length) > CALLS) {
+        throw new Error(
+            `${String(parts.length)} parts and ${String(suppliers.length)} suppliers on ${String(pages.length)} pages are too many for one checker. Deploy a second one.`,
+        );
     }
 
     if (tooSlow) {

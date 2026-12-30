@@ -70,6 +70,7 @@
     "state_works": "Fonctionne",
     "status": "État",
     "still_open": "toujours en cours",
+    "supplier_trouble": "{name} signale aussi un problème.",
     "to": "à",
     "until": "Fin : {time}.",
     "weight_note": "Remarque",

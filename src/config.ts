@@ -66,6 +66,19 @@ export interface PostsConfig {
     repository: string;
 }
 
+/** A service your product stands on. It is asked only while one of your parts is in trouble, and what it says never changes how a part is. */
+export interface Supplier {
+    /** Their status page, for people. */
+    home: string;
+    name: string;
+    /** The ids of the parts that need it. Default: all of them. */
+    parts?: string[];
+    /** Reads their JSON. Default: understands `{ status: { indicator } }`, which most of them offer, and the JSON of a page like this one. */
+    read?: (body: unknown) => Reading;
+    /** The same as JSON. */
+    url: string;
+}
+
 export interface PageConfig {
     /** Where the checker runs, such as `https://example-status.you.workers.dev`. The page needs it, the checker does not. */
     checker?: string;
@@ -86,6 +99,8 @@ export interface PageConfig {
     parts: PartConfig[];
     /** Without it the checker checks and posts nothing. The page needs it. */
     posts?: PostsConfig;
+    /** Services your product stands on. When one of them says that it has a problem, it stands under yours. */
+    suppliers?: Supplier[];
     /** The clocks that planned work is written for, such as "Europe/Berlin". Visitors see their own. Default: "UTC". */
     timeZone?: string;
     /** The address of the page. Only it may read the checker's answer in a browser. */
@@ -178,7 +193,7 @@ const problemsOfPosts = ({ authors, repository }: PostsConfig): string[] => [
     ...((authors as string[] | undefined)?.length ? [] : ["its posts have no authors, so none would be published"]),
 ];
 
-const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts, timeZone = "UTC", url, webhook }: PageConfig): string[] => {
+const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts, suppliers = [], timeZone = "UTC", url, webhook }: PageConfig): string[] => {
     const ids = parts.map((part) => part.id);
     const twice = new Set(ids.filter((entry, index) => ids.indexOf(entry) !== index));
 
@@ -194,6 +209,10 @@ const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts,
         ...(webhook ? problemsOfWebhook(webhook) : []),
         ...(shownParts({ parts }).length === 0 ? ["it has no parts to show"] : []),
         ...(webhook === undefined && parts.some(({ hidden }) => hidden) ? ["it has a hidden part and no webhook, so nobody would hear about it"] : []),
+        ...suppliers.flatMap(({ home: page, name, parts: needed = [], url: address }) => [
+            ...[page, address].filter((entry) => !isWebAddress(entry)).map((entry) => `supplier "${name}": "${entry}" is not a web address`),
+            ...needed.filter((entry) => !ids.includes(entry)).map((entry) => `supplier "${name}": no part has the id "${entry}"`),
+        ]),
         ...[...twice].map((entry) => `two parts have the id "${entry}"`),
         ...parts.flatMap((part) => problemsOfCheck(part.check).map((problem) => `part "${part.id}": ${problem}`)),
     ];

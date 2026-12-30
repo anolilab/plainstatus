@@ -111,6 +111,19 @@ Without a word for that long it counts as failed. A body of `slow` or `down` say
 
 `hidden: true` on a part: it is checked, and your `webhook` tells you, but it is not on the page, not in the JSON and in no post.
 
+### What the services you depend on say
+
+When one of your parts is in trouble, the checker asks them too. If one says that it has a problem, a line below yours says so and leads there.
+
+```ts
+const suppliers: Supplier[] = [
+    // Their page for people, the same as JSON, and the parts of yours that need it.
+    { home: "https://status.supplier.example", name: "The mail provider", parts: ["mail"], url: "https://status.supplier.example/api/v2/status.json" },
+];
+```
+
+It explains and never decides: your part is as your own check found it. It reads `{ "status": { "indicator": "minor" } }`, which many services offer, and the JSON of a page like this one. For anything else give it a `read`, as in `http`. One that does not answer said nothing.
+
 ### For your own programs
 
 `GET /<page>.svg` is a badge, and `GET /<page>.json` everything the page knows:
@@ -131,7 +144,8 @@ Without a word for that long it counts as failed. A body of `slow` or `down` say
             "since": "2027-01-03T05:48:00.000Z", // null: unknown
             "days": [{ "day": "2027-01-03", "checked": 360, "down": 0, "slow": 12 }] // minutes, in UTC, at most 90 days
         }
-    ]
+    ],
+    "suppliers": [{ "name": "The mail provider", "home": "https://status.supplier.example" }] // those that report a problem of their own now
 }
 ```
 
@@ -185,7 +199,7 @@ The checker answers `GET /example.json` with state words, times and minutes per 
 
 **The second look** is a small part of the same Worker that Cloudflare runs on another continent. Only `http` checks get it, and only when the first try failed. The place is a wish that Cloudflare fulfils as well as it can.
 
-**What it costs.** It is made for Cloudflare's free plan: up to 20 parts for one page, and any number that report themselves. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
+**What it costs.** It is made for Cloudflare's free plan: up to 20 parts and three suppliers for one page, and any number of parts that report themselves. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
 
 **For your privacy page.** The page asks your checker each minute and its own address for new posts. GitHub sees the visitor's address, as for every page it hosts.
 

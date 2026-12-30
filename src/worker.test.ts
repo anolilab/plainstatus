@@ -281,6 +281,9 @@ describe("a minute", () => {
         world.page.parts = Array.from({ length: 20 }, (_, index) => {
             return { check: http(SITE), id: `p${String(index)}`, name: "Part" };
         });
+        world.page.suppliers = ["a", "b", "c"].map((name) => {
+            return { home: "https://supplier.example", name, url: "https://supplier.example/status.json" };
+        });
         world.page.webhook = { format: "text", url: secret("WEBHOOK_URL") };
         world.env["WEBHOOK_URL"] = "https://chat.example/";
         // No part answers, the webhook does neither, and a post opens.
@@ -310,8 +313,8 @@ describe("a minute", () => {
         await Promise.allSettled([run(9)]);
 
         expect(world.issues).toHaveLength(1);
-        expect(asked).toHaveLength(callsFor(20, 1));
-        expect(callsFor(20, 1)).toBeLessThanOrEqual(CALLS);
+        expect(asked).toHaveLength(callsFor(20, 1, 3));
+        expect(callsFor(20, 1, 3)).toBeLessThanOrEqual(CALLS);
     });
 
     it("raises no alarm for planned work, also when the page cannot be read for a while", async () => {
@@ -331,6 +334,76 @@ describe("a minute", () => {
         await minutes(15, 23);
 
         expect(await statesAt(23)).toMatchObject({ documents: "down" });
+    });
+
+    describe("a service it stands on", () => {
+        const SUPPLIER = "https://supplier.example";
+        const troubled = () => Response.json({ status: { indicator: "major" } });
+        const said = async (minute: number) => (await status(minute)).suppliers;
+
+        beforeEach(() => {
+            world.page.suppliers = [{ home: "https://supplier.example/", name: "Supplier", parts: ["site"], url: `${SUPPLIER}/status.json` }];
+            world.answers[SUPPLIER] = vi.fn<() => Response>(troubled);
+        });
+
+        it("is asked only while a part that needs it is in trouble, and explains it as long", async () => {
+            world.answers[BACKEND] = down;
+            await minutes(0, 5);
+            expect(world.answers[SUPPLIER]).not.toHaveBeenCalled();
+
+            world.answers[SITE] = down;
+            await minutes(5, 9);
+            expect(await said(9)).toEqual([{ home: "https://supplier.example/", name: "Supplier" }]);
+            expect((await status(9)).state).toBe("down");
+
+            world.answers[SITE] = healthy;
+            // In the last of these minutes it was still asked, and still said so.
+            await minutes(9, 12);
+            expect(await said(12)).toEqual([]);
+        });
+
+        it.each([
+            ["an error", () => Response.json({ state: "down" }, { status: 500 })],
+            ["no JSON", () => new Response("<html>")],
+            ["a word nobody knows", () => Response.json({ status: { indicator: "purple" } })],
+            ["that all is well", () => Response.json({ status: { indicator: "none" } })],
+            ["nothing at all", undefined],
+        ])("is not blamed when it answers %s", async (_name, answer) => {
+            world.answers[SUPPLIER] =
+                answer ??
+                (() => {
+                    throw new Error("no route to host");
+                });
+
+            world.answers[SITE] = down;
+            await minutes(0, 5);
+
+            expect(await said(5)).toEqual([]);
+            expect((await status(5)).state).toBe("down");
+        });
+
+        it("may have a page like ours, or a form of its own", async () => {
+            world.answers[SITE] = down;
+            world.answers[SUPPLIER] = () => Response.json({ state: "slow" });
+            await minutes(0, 4);
+            expect(await said(4)).toHaveLength(1);
+
+            world.page.suppliers = world.page.suppliers?.map((supplier) => {
+                return { ...supplier, read: (body) => ((body as { ok: boolean }).ok ? "works" : "down") };
+            });
+            world.answers[SUPPLIER] = () => Response.json({ ok: true, state: "slow" });
+            await minutes(4, 6);
+            expect(await said(6)).toEqual([]);
+        });
+
+        it("tells nothing about a hidden part", async () => {
+            world.page.parts = world.page.parts.map((part) => (part.id === "site" ? { ...part, hidden: true } : part));
+            world.answers[SITE] = down;
+            await minutes(0, 5);
+
+            expect(await said(5)).toEqual([]);
+            expect(world.answers[SUPPLIER]).not.toHaveBeenCalled();
+        });
     });
 
     it("asks five at a time, and gives each less time when there are many", async () => {
@@ -615,7 +688,7 @@ describe("the Worker", () => {
 
         const body = await (await ask("/example.json")).json();
 
-        expect(Object.keys(body as object)).toEqual(["checkedAt", "parts", "state"]);
+        expect(Object.keys(body as object)).toEqual(["checkedAt", "parts", "state", "suppliers"]);
         expect(body).toMatchObject({ checkedAt: "2026-12-30T23:52:00.000Z", state: "down" });
         expect((body as { parts: unknown[] }).parts[0]).toEqual({
             days: [{ checked: 1, day: "2026-12-30", down: 1, slow: 0 }],

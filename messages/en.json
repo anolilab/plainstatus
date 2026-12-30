@@ -70,6 +70,7 @@
     "state_works": "Works",
     "status": "Status",
     "still_open": "still open",
+    "supplier_trouble": "{name} reports a problem of its own.",
     "to": "to",
     "until": "Until {time}.",
     "weight_note": "Note",

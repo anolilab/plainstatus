@@ -69,6 +69,14 @@ const Say = ({ answer }: { answer: Answer }) => {
             </h1>
             {said.text !== undefined && <Prose class="mt-[18px] max-w-[54ch] text-[1.0625rem] text-pretty" text={said.text} />}
             {said.detail !== undefined && said.detail !== "" && <p class="mt-2 text-[0.9375rem] text-quiet">{said.detail}</p>}
+            {typeof answer === "object" &&
+                isBadNow &&
+                // A checker that was not deployed again does not know of them.
+                (answer.suppliers as typeof answer.suppliers | undefined)?.map(({ home, name }) => (
+                    <p class="mt-2 text-[0.9375rem]" key={name}>
+                        <a href={home}>{texts.supplier_trouble({ name })}</a>
+                    </p>
+                ))}
             {data.posts
                 .filter((post) => post.weight === "note" && !isOver(post, now))
                 .map(({ number, title }) => (
