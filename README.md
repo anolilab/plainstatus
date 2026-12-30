@@ -239,9 +239,9 @@ Only what the `authors` write is published. Links, `**bold**` and `` `code` `` a
 
 The checker answers `GET /example.json` with state words, times and minutes per day. Never an address, a status code or an error.
 
-**The second look** is a small part of the same Worker that Cloudflare runs on another continent. Only `http` checks get it, and only when the first try failed. The place is a wish that Cloudflare fulfils as well as it can.
+**Where it runs.** Each minute wakes a small part of the same Worker, a Durable Object, in Europe and in America in turn, and the second look comes from the other of the two. Only `http` checks get one, and only when the first try failed. The places are a wish that Cloudflare fulfils as well as it can.
 
-**What it costs.** It is made for Cloudflare's free plan: up to 20 parts and three suppliers for one page, and any number of parts that report themselves. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
+**What it costs.** It is made for Cloudflare's free plan: up to 20 parts and three suppliers for one page, and any number of parts that report themselves. A scheduled Worker has 10 milliseconds of computing time there, and 20 parts need more. A Durable Object has 30 seconds, so the checks run in it. Keep the binding `ELSEWHERE` for that: without it the checks run in the Worker itself, which is enough for a few parts only. The plan also has 100,000 requests a day, for everything in your account, and an open page asks once a minute.
 
 **For your privacy page.** The language a visitor picks is kept in their own browser and sent nowhere. The page asks your checker each minute and its own address for new posts. GitHub sees the visitor's address, as for every page it hosts.
 

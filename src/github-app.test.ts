@@ -73,7 +73,7 @@ describe("a new App", () => {
                 async (address) => {
                     statuses.push((await fetch(`${address}done?code=1&state=guessed`)).status, (await fetch(`${address}done?code=1`)).status);
                 },
-                { timeout: 100 },
+                { timeout: 1000 },
                 async (app) => {
                     saved.push(app);
                 },

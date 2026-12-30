@@ -4,6 +4,7 @@ import type { Io, Limit } from "./checks.ts";
 import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT } from "./checks.ts";
 import type { PageConfig, ResolvedPage } from "./config.ts";
 import { resolvePage, shownParts } from "./config.ts";
+import { minuteOf, runElsewhere } from "./elsewhere.ts";
 import { MINUTE } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { readPlanned } from "./planned.ts";
@@ -19,7 +20,7 @@ export { Elsewhere } from "./elsewhere.ts";
 
 export interface CheckerEnv extends Record<string, unknown> {
     DB: D1Database;
-    /** Without it the second look comes from the same place as the first. */
+    /** Without it a run has 10 milliseconds of computing time on the free plan, and its second look comes from the same place as the first. */
     ELSEWHERE?: DurableObjectNamespace;
 }
 
@@ -187,6 +188,17 @@ export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHand
         throw new Error("Two pages have the same id.");
     }
 
+    const run = async (env: Record<string, unknown>, time: number): Promise<void> => {
+        const limits = { limit: createLimit(), timeout };
+        const reasons = reasonsOf(await Promise.allSettled(pages.map(async (page) => await tick(page, env as CheckerEnv, time, io, limits))));
+
+        if (reasons) {
+            throw new Error(reasons);
+        }
+    };
+
+    minuteOf.run = run;
+
     return {
         async fetch(request, env) {
             const { pathname } = new URL(request.url);
@@ -217,12 +229,7 @@ export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHand
         },
 
         async scheduled({ scheduledTime }, env) {
-            const limits = { limit: createLimit(), timeout };
-            const reasons = reasonsOf(await Promise.allSettled(pages.map(async (page) => await tick(page, env, scheduledTime, io, limits))));
-
-            if (reasons) {
-                throw new Error(reasons);
-            }
+            await runElsewhere(env, scheduledTime, run);
         },
     };
 };
