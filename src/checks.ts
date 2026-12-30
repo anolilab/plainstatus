@@ -156,6 +156,20 @@ const reachesOutside = async (send: Io["fetch"], timeout: number): Promise<boole
     }
 };
 
+/** Like `AbortSignal.timeout`, but the timer ends with the work: a Durable Object with a timer left counts as busy until it rings. */
+export const within = async <T>(timeout: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+        controller.abort();
+    }, timeout);
+
+    try {
+        return await run(controller.signal);
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
 /** A part that may be slower than the time it gets would be called down before it is called slow. */
 export const tooSlowFor = (parts: PartConfig[], timeout: number): PartConfig[] => parts.filter(({ slowAfter = SLOW_AFTER }) => slowAfter >= timeout);
 
@@ -172,7 +186,7 @@ export const readParts = async (
             const started = Date.now();
 
             try {
-                const answer = await tryOnce(check, strictEnv, from, now, AbortSignal.timeout(timeout));
+                const answer = await within(timeout, async (signal) => await tryOnce(check, strictEnv, from, now, signal));
 
                 return answer === "works" && Date.now() - started > slowAfter ? "slow" : answer;
             } catch (error) {

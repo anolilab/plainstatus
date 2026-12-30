@@ -1,7 +1,7 @@
 /** The checker: a Worker on a schedule of one minute, for one page or several. */
 import { badgeOf } from "./badge.ts";
 import type { Io, Limit } from "./checks.ts";
-import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT } from "./checks.ts";
+import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT, within } from "./checks.ts";
 import type { PageConfig, ResolvedPage } from "./config.ts";
 import { resolvePage, shownParts } from "./config.ts";
 import { minuteOf, runElsewhere } from "./elsewhere.ts";
@@ -45,9 +45,11 @@ const askPlanned = async (page: ResolvedPage, known: Planned[], io: Io, now: num
     url.searchParams.set("plainstatus", String(now));
 
     try {
-        const response = await io.fetch(url.href, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(timeout) });
+        return await within(timeout, async (signal) => {
+            const response = await io.fetch(url.href, { headers: { "user-agent": USER_AGENT }, signal });
 
-        return response.ok ? readPlanned(await response.json()) : known;
+            return response.ok ? readPlanned(await response.json()) : known;
+        });
     } catch {
         return known;
     }
