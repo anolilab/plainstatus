@@ -77,7 +77,7 @@ export const Subscribe = () => {
                 <p class="mt-4">{texts.feed_slack()}</p>
                 <Line canCopy={canCopy} text={`/feed subscribe ${feed}`} />
                 <p class="mt-4 text-sm text-quiet">
-                    <a href="./feed.xml">{texts.feed_open()}</a>
+                    <a href="feed.xml">{texts.feed_open()}</a>
                 </p>
             </div>
         </>

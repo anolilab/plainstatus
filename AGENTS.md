@@ -57,3 +57,12 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 
 `pnpm build` first (the example and the browser tests use `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
 every state of the page on port 4321. After a change to the look, `pnpm pictures` draws the README's pictures again.
+
+## RELEASES
+
+As in the other repositories of anolilab: `semantic-release` with `@anolilab/semantic-release-preset`, on every push to `main`, once all other checks of
+that commit are green (`.github/workflows/semantic-release.yml`, in the environment `release`; npm's trusted publisher knows both by their names). A known
+hole in a package stops it, also in one we only build with: update that package, or raise it under `overrides` in `pnpm-workspace.yaml`. The title of a pull request becomes
+the commit, and that decides: `fix:` is a patch, `feat:` a minor version, `feat!:` or `BREAKING CHANGE` a major one, everything else none. So a title is a
+promise to whoever installs the package. The branches `alpha`, `beta` and `next` publish under their own name on npm, not as `latest`. Nobody writes the
+version or `CHANGELOG.md` by hand. A trial on your computer needs `--repository-url`: without it semantic-release pushes to the address in `package.json`.

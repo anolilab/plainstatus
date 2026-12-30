@@ -1,10 +1,24 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import preact from "@preact/preset-vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+const ASSETS = "dist/page/assets";
+/** Of the scripts, which are built first. Not the package's version: that is written after the build of a release. */
+const versionOf = (folder: string): string => {
+    const hash = createHash("sha256");
+    const scripts = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(".js")) : [];
+
+    const sorted = scripts.toSorted((a, b) => a.localeCompare(b));
+
+    for (const file of sorted) {
+        hash.update(readFileSync(join(folder, file)));
+    }
+
+    return hash.digest("hex").slice(0, 8);
+};
 /** A file for each language: the page's head names the one it needs. */
 const languages = Object.fromEntries(
     readdirSync("messages").map((file) => {
@@ -25,7 +39,7 @@ export default defineConfig(({ isSsrBuild }) => {
                   assetsInlineLimit: 0,
                   cssCodeSplit: false,
                   modulePreload: false,
-                  outDir: "dist/page/assets",
+                  outDir: ASSETS,
                   rolldownOptions: {
                       input: { page: "ui/client.tsx", ...languages },
                       output: {
@@ -37,8 +51,10 @@ export default defineConfig(({ isSsrBuild }) => {
                       preserveEntrySignatures: "strict",
                   },
               },
-        define: { "import.meta.env.VERSION": JSON.stringify(version) },
-        plugins: [preact(), tailwindcss()],
+        define: { "import.meta.env.VERSION": JSON.stringify(isSsrBuild ? versionOf(ASSETS) : "") },
+        // JSX is Preact's. The plugin for it brings a whole prerenderer along, which `server.tsx` makes needless.
+        oxc: { jsx: { importSource: "preact", runtime: "automatic" } },
+        plugins: [tailwindcss()],
         ssr: { noExternal: true },
     };
 });

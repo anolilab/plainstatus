@@ -93,7 +93,7 @@ const deployChecker = async (folder: string, tools: Tools): Promise<void> => {
 };
 
 /** The folder is a repository of its own, also when it lies inside of another one. */
-const isOwnRepo = async (folder: string, { run }: Tools): Promise<boolean> => {
+const isOwnRepository = async (folder: string, { run }: Tools): Promise<boolean> => {
     const { code, output } = await run("git", ["rev-parse", "--show-toplevel"]);
 
     return code === 0 && (await realpath(output)) === (await realpath(folder));
@@ -127,7 +127,7 @@ const filesToSave = async (own: string[], tools: Tools): Promise<string[]> => {
 };
 
 const saveFiles = async (folder: string, written: string[], tools: Tools): Promise<void> => {
-    if (!(await isOwnRepo(folder, tools))) {
+    if (!(await isOwnRepository(folder, tools))) {
         await must(tools, "git", ["init", "--quiet", "--initial-branch", BRANCH]);
     }
 
@@ -144,10 +144,12 @@ const saveFiles = async (folder: string, written: string[], tools: Tools): Promi
         tools,
     );
 
-    if (files.length > 0) {
-        await must(tools, "git", ["add", "--", ...files]);
-        await must(tools, "git", ["commit", "--quiet", "--message", MESSAGE, "--", ...files]);
+    if (files.length === 0) {
+        return;
     }
+
+    await must(tools, "git", ["add", "--", ...files]);
+    await must(tools, "git", ["commit", "--quiet", "--message", MESSAGE, "--", ...files]);
 };
 
 /** Whether the person must agree first: always when something goes up that did not come from here. */
