@@ -52,7 +52,7 @@ In its first minutes the page says that it has no result yet. Cloudflare can tak
 
 <picture>
     <source media="(max-width: 543px)" srcset="docs/images/setup-narrow.svg" />
-    <img src="docs/images/setup.svg" width="100%" alt="A terminal. The command asks for the name and the address of the product, deploys the checker, creates the repository, installs the App, and says where the page is." />
+    <img src="docs/images/setup.svg" width="100%" alt="A terminal. The command asks for the name and the address of the product and who tells you about new versions, deploys the checker, creates the repository, installs the App, and says where the page is." />
 </picture>
 
 ### New versions
