@@ -5,8 +5,8 @@ export default definePage({
     name: "{{name}}",
     url: "{{url}}",
 
-    // The checker's address. `npm run deploy` tells you.
-    checker: "https://{{id}}-status.YOUR-SUBDOMAIN.workers.dev",
+    // The checker's address. `npm run setup` writes it.
+    checker: "https://{{id}}-status.your-subdomain.workers.dev",
 
     // The issues of this repository are the posts. Only what these accounts write is published.
     posts: { repository: "{{repository}}", authors: ["{{author}}"] },

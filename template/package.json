@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "plainstatus build",
-        "deploy": "wrangler deploy"
+        "deploy": "wrangler deploy",
+        "setup": "plainstatus setup"
     },
     "dependencies": {
         "@anolilab/plainstatus": "{{version}}"

@@ -54,6 +54,7 @@
         "example": "pnpm build && node scripts/example.ts",
         "lint:fix": "eslint . --fix && oxfmt",
         "lint:types": "tsc --noEmit && tsc --noEmit -p ui",
+        "pictures": "pnpm build && node scripts/pictures.ts",
         "test": "vitest run",
         "test:browser": "vitest run --config vitest.browser.config.ts"
     },
