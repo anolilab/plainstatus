@@ -26,6 +26,8 @@ npm run setup
 It deploys the checker to Cloudflare, puts this folder on GitHub, switches the page on, and makes the App that opens posts by itself. It asks before
 anything is public, and looks at each step whether it is done: when something goes wrong, repair it and run it again.
 
+For its first three minutes the page says that it cannot check: it believes nothing before three checks in a row.
+
 It needs [Node 24](https://nodejs.org), a Cloudflare account, and [GitHub's command line](https://cli.github.com), signed in with `gh auth login`.
 
 <details>
