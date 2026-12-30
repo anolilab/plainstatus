@@ -12,6 +12,6 @@
         "@anolilab/plainstatus": "{{version}}"
     },
     "devDependencies": {
-        "wrangler": "^4.176.2"
+        "wrangler": "^4.177.0"
     }
 }
