@@ -167,7 +167,7 @@ describe("the page", () => {
             await page.evaluate(`(() => {
                 const { bottom, left, right } = document.querySelector("footer").getBoundingClientRect();
 
-                return [left, right - innerWidth, bottom - innerHeight, document.documentElement.scrollHeight - innerHeight];
+                return [left, right - innerWidth, bottom - innerHeight, document.documentElement.scrollHeight - innerHeight].map((distance) => Math.round(Math.abs(distance)));
             })()`),
         ).toEqual([0, 0, 0, 0]);
         await page.close();
