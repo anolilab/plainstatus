@@ -1,16 +1,16 @@
 "name": "Tests"
 
 "on":
-    "push":
-        "branches": ["main"]
     "pull_request":
+    # Before each release.
+    "workflow_call":
 
 "permissions":
     "contents": "read"
 
 "concurrency":
-    "group": "${{ github.workflow }}-${{ github.ref }}"
-    "cancel-in-progress": true
+    "group": "tests-${{ github.ref }}"
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
 
 "jobs":
     "test":
@@ -52,7 +52,11 @@
                     "node-version-file": ".nvmrc"
             -   "run": "pnpm install --frozen-lockfile"
             -   "run": "pnpm build"
-            -   "run": "pnpm exec playwright install --with-deps ${{ matrix.engine }}"
+            # The download hangs now and then, and would hold up a release.
+            -   "name": "Install ${{ matrix.engine }}"
+                "run": "for try in 1 2 3; do timeout 150 pnpm exec playwright install --with-deps \"$ENGINE\" && exit 0; echo \"Try $try did not end in time\"; done; exit 1"
+                "env":
+                    "ENGINE": "${{ matrix.engine }}"
             -   "run": "pnpm test:browser"
                 "env":
                     "ENGINE": "${{ matrix.engine }}"

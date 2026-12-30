@@ -9,7 +9,7 @@ A status page that does not guess. It checks your product every minute, says in 
 
 [Set it up](#set-it-up) · [What to check](#what-to-check) · [The rules](#the-rules) · [Take part](#take-part)
 
-> **Early.** The checker and the page work and are tested, but nobody runs them yet and nothing is on npm.
+> **Early.** The checker and the page work and are tested, but nobody runs them yet.
 
 ## One sentence first
 

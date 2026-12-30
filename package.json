@@ -62,6 +62,7 @@
     },
     "devDependencies": {
         "@anolilab/eslint-config": "31.0.3",
+        "@anolilab/semantic-release-preset": "13.4.45",
         "@axe-core/playwright": "4.14.1",
         "@cloudflare/workers-types": "5.20261223.1",
         "@fontsource-variable/geist": "6.0.1",
@@ -77,6 +78,7 @@
         "playwright": "1.66.1",
         "preact": "11.3.0",
         "preact-render-to-string": "6.8.4",
+        "semantic-release": "26.0.3",
         "subset-font": "2.10.0",
         "tailwindcss": "4.3.5",
         "typescript": "6.0.3",

@@ -57,3 +57,10 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 
 `pnpm build` first (the example and the browser tests use `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
 every state of the page on port 4321. After a change to the look, `pnpm pictures` draws the README's pictures again.
+
+## RELEASES
+
+`semantic-release` makes them on every push to `main`, after the tests: `.releaserc.json` and `.github/workflows/semantic-release.yml`. The title of a pull
+request becomes the commit, and that decides: `fix:` is a patch, `feat:` a minor version, `feat!:` or `BREAKING CHANGE` a major one, everything else none.
+So a title is a promise to whoever installs the package. The branches `alpha`, `beta` and `next` publish under their own name on npm, not as `latest`.
+Nobody writes the version or `CHANGELOG.md` by hand.
