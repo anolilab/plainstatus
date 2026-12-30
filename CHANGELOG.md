@@ -1,3 +1,9 @@
+## [0.4.0](https://github.com/anolilab/plainstatus/compare/v0.3.0...v0.4.0) (2026-12-30)
+
+### Features
+
+* update brings a page's own files up to date ([#35](https://github.com/anolilab/plainstatus/issues/35)) ([cf83910](https://github.com/anolilab/plainstatus/commit/cf839100e123aa0dc2061fe18d29551149f6bb24))
+
 ## [0.3.0](https://github.com/anolilab/plainstatus/compare/v0.2.0...v0.3.0) (2026-12-30)
 
 ### Features
