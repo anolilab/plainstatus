@@ -9,6 +9,8 @@ import type { Browser, Page, Request } from "playwright";
 import { chromium, firefox, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PublicState } from "../src/rules.ts";
+import { TEXTS } from "../src/texts.ts";
 import { dotFor } from "./dot.ts";
 
 const ENGINES = { chromium, firefox, webkit };
@@ -26,7 +28,9 @@ beforeAll(async () => {
 
     // It says its address when it listens.
     if (running.demo.stdout) {
-        await once(running.demo.stdout, "data");
+        const [first] = (await Promise.race([once(running.demo.stdout, "data"), once(running.demo, "exit")])) as unknown[];
+
+        expect(String(first), "the demo stopped, its error stands above").toContain(DEMO);
     }
 });
 
@@ -40,7 +44,7 @@ const BAD_DAY = /^Chats and account, .*: Down 18/u;
 const WHAT_WAS = /Down: 18.minutes.*Sign-in failed for some people/u;
 
 describe("the page", () => {
-    it.each([
+    it.each<[path: string, width: number, colorScheme: "dark" | "light", title: string, tone: PublicState]>([
         ["works", 1440, "light", "Example works.", "works"],
         ["works", 390, "dark", "Example works.", "works"],
         ["slow", 1100, "light", "AI answers are slow.", "slow"],
@@ -54,9 +58,12 @@ describe("the page", () => {
         ["groups", 390, "dark", "Preview (Files): slow.", "slow"],
         ["groups", 320, "light", "Preview (Files): slow.", "slow"],
         ["new", 768, "light", "Example works.", "works"],
-        ["de", 390, "dark", "AI answers are slow.", "slow"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
-    ] as const)("%s at %d px, %s", async (path, width, colorScheme, title, tone) => {
+        // The longest words have the least room.
+        ...Object.keys(TEXTS)
+            .filter((language) => language !== "en")
+            .map((language) => [language.toLowerCase(), 320, "dark", "AI answers are slow.", "slow"] as [string, number, "dark", string, "slow"]),
+    ])("%s at %d px, %s", async (path, width, colorScheme, title, tone) => {
         const context = await running.browser.newContext({ colorScheme, timezoneId: "America/New_York", viewport: { height: 900, width } });
         const page = await context.newPage();
         const errors: string[] = [];

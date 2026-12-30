@@ -33,6 +33,18 @@ describe.each(Object.keys(TEXTS))("the texts in %s", (language) => {
     });
 });
 
+it("no heading of an issue form is taken for another one", () => {
+    const headings = Object.values(TEXTS).flatMap((texts) =>
+        (["ends", "parts", "starts", "text"] as const).map((field) => {
+            return { field, name: texts[`form_${field}`]().toLowerCase() };
+        }),
+    );
+
+    for (const { field, name } of headings) {
+        expect(new Set(headings.filter((other) => name.startsWith(other.name)).map((other) => other.field))).toEqual(new Set([field]));
+    }
+});
+
 it("every file is a language of the page", () => {
     const files = readdirSync(FOLDER).filter((name) => name.endsWith(".json"));
 
@@ -42,5 +54,6 @@ it("every file is a language of the page", () => {
 it("counts in words that fit the number", () => {
     expect([1, 30].map((days) => TEXTS.en.days_ago({ days }))).toEqual(["1 day ago", "30 days ago"]);
     expect([1, 30].map((days) => TEXTS.de.days_ago({ days }))).toEqual(["Vor 1 Tag", "Vor 30 Tagen"]);
+    expect([1, 3, 30].map((days) => TEXTS.pl.days_ago({ days }))).toEqual(["1 dzień temu", "3 dni temu", "30 dni temu"]);
     expect(TEXTS.en.bar_label({ days: 1, part: "Files" })).toBe("Files: no problem on the 1 day that was checked");
 });

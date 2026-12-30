@@ -24,7 +24,7 @@ plainstatus watch            Looks whether the checker still checks, and opens a
   --out <folder>    Where build writes. Default: site
 
 For init without questions:
-  --name --site [--repository] [--url] [--author] [--time-zone] [--language en|de]
+  --name --site [--repository] [--url] [--author] [--time-zone] [--language de]
 
 build and watch use GITHUB_TOKEN.`;
 

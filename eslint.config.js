@@ -61,4 +61,9 @@ export default createConfig(
             "unicorn/no-await-expression-member": "off",
         },
     },
+    {
+        files: ["messages/*.json"],
+        // French has a space before a colon, which must not break the line.
+        rules: { "no-irregular-whitespace": "off" },
+    },
 );
