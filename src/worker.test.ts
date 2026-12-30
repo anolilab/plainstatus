@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createLimit, timeoutFor, USER_AGENT } from "./checks.ts";
 import type { ResolvedPage, Webhook } from "./config.ts";
 import { custom, http, report, resolvePage, secret, worker } from "./config.ts";
+import { Elsewhere } from "./elsewhere.ts";
 import { postsFrom } from "./issues.ts";
 import type { CheckerEnv } from "./worker.ts";
 import { CALLS, callsFor, createChecker, readStatus, tick } from "./worker.ts";
@@ -929,6 +930,86 @@ describe("the Worker", () => {
         );
         send.mockRestore();
     }, 30_000);
+});
+
+describe("a scheduled run", () => {
+    const page = (): ResolvedPage => resolvePage({ ...world.page, parts: [{ check: custom(async () => "works"), id: "own", name: "Own" }], posts: undefined });
+    const at = (minute: number): ScheduledController => {
+        return { cron: "* * * * *", noRetry: () => undefined, scheduledTime: START + minute * MINUTE };
+    };
+    /** What Cloudflare does with the class. `broken` stands for all the ways in which it does not. */
+    const cloudflare = (broken?: "after" | "before") => {
+        const places: unknown[] = [];
+        const namespace = {
+            get: (_id: string, { locationHint }: DurableObjectNamespaceGetDurableObjectOptions) => {
+                places.push(locationHint);
+
+                return {
+                    fetch: async (url: string, init: RequestInit) => {
+                        if (broken === "before") {
+                            throw new Error("Durable Object is overloaded");
+                        }
+
+                        const response = await new Elsewhere({}, world.env).fetch(new Request(url, init));
+
+                        if (broken === "after") {
+                            throw new Error("Durable Object reset because its code was updated");
+                        }
+
+                        return response;
+                    },
+                };
+            },
+            idFromName: (name: string) => name,
+        };
+
+        return { env: { ...world.env, ELSEWHERE: namespace as unknown as DurableObjectNamespace }, places };
+    };
+    const checked = async (minute: number): Promise<number | undefined> =>
+        (await readStatus(page(), world.db, START + minute * MINUTE)).parts[0]?.days.reduce((sum, day) => sum + day.checked, 0);
+
+    it("happens in the Durable Object, on two continents in turn", async () => {
+        const { env, places } = cloudflare();
+        const { scheduled } = createChecker([page()]);
+
+        for (const minute of [0, 1, 2, 3]) {
+            await scheduled(at(minute), env, {} as ExecutionContext);
+        }
+
+        expect(await checked(3)).toBe(2);
+        expect(new Set(places)).toEqual(new Set(["enam", "weur"]));
+        expect(places[0]).not.toBe(places[1]);
+        expect(places.slice(2)).toEqual(places.slice(0, 2));
+    });
+
+    it.each(["before", "after"] as const)("counts a minute once when Cloudflare fails %s it", async (moment) => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+        const { env } = cloudflare(moment);
+        const { scheduled } = createChecker([page()]);
+
+        for (const minute of [0, 1, 2, 3]) {
+            await scheduled(at(minute), env, {} as ExecutionContext);
+        }
+
+        expect(await checked(3)).toBe(2);
+        expect(log).toHaveBeenCalledTimes(4);
+        log.mockRestore();
+    });
+
+    it("fails with what went wrong there, and does not run again for that", async () => {
+        const { env, places } = cloudflare();
+        const { scheduled } = createChecker([page()]);
+
+        env.DB = {
+            prepare: () => {
+                throw new Error("D1 is away");
+            },
+        } as unknown as D1Database;
+        world.env.DB = env.DB;
+        await expect(scheduled(at(0), env, {} as ExecutionContext)).rejects.toThrow("D1 is away");
+        expect(places).toHaveLength(1);
+        world.env.DB = world.db;
+    });
 });
 
 describe("a post", () => {
