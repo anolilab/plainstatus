@@ -1,3 +1,13 @@
+## [0.1.1](https://github.com/anolilab/plainstatus/compare/v0.1.0...v0.1.1) (2026-12-30)
+
+### Bug Fixes
+
+* something ([#30](https://github.com/anolilab/plainstatus/issues/30)) ([d4534c8](https://github.com/anolilab/plainstatus/commit/d4534c8bc52149ca6ce6a5255c9e0bcb1d5d4076))
+
+### Documentation
+
+* nothing for users ([1418844](https://github.com/anolilab/plainstatus/commit/14188443f10b4e501a944cb12dd30b619aa9c296))
+
 ## [0.1.0](https://github.com/anolilab/plainstatus/compare/v0.0.0...v0.1.0) (2026-12-30)
 
 ### Features
