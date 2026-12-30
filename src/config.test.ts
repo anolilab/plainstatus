@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { PageConfig } from "./config.ts";
-import { definePage, http, resolvePage, secret } from "./config.ts";
+import type { PageConfig, Secret } from "./config.ts";
+import { definePage, http, report, resolvePage, secret } from "./config.ts";
 import { createChecker } from "./worker.ts";
 
 const page: PageConfig = {
@@ -47,6 +47,35 @@ describe("the configuration", () => {
         expect(withWebhook({ format: "slack", url: "https://chat.example/123" })).toThrow("the webhook's address is a secret");
         expect(withWebhook({ format: "slack", url: "https://chat.example/123" })).not.toThrow("123");
         expect(withWebhook({ format: "slack", url: secret("WEBHOOK_URL") })).not.toThrow();
+    });
+
+    it("refuses a hidden part nobody would hear about, and a page without a part to show", () => {
+        const [site] = page.parts;
+        const webhook = { format: "text" as const, url: secret("WEBHOOK_URL") };
+        const hidden = { check: http("https://example.com"), hidden: true, id: "job", name: "Job" };
+
+        expect(() => definePage({ ...page, parts: [...page.parts, hidden] })).toThrow("a hidden part and no webhook");
+        expect(() => definePage({ ...page, parts: [hidden], webhook })).toThrow("no parts to show");
+        expect(() => definePage({ ...page, parts: site ? [site, hidden] : [], webhook })).not.toThrow();
+    });
+
+    it("refuses a report without a secret or in less time than a run may be late, and asks nobody for one", () => {
+        const withReport = (every: number, token: object) => () =>
+            definePage({ ...page, parts: [{ check: report({ every, token: token as Secret }), id: "job", name: "Job" }] });
+
+        expect(withReport(60, { token: "123" })).toThrow("the token is a secret");
+        expect(withReport(1, secret("JOB_TOKEN"))).toThrow("at least 2");
+        expect(withReport(60, secret("JOB_TOKEN"))).not.toThrow();
+        expect(() =>
+            createChecker([
+                {
+                    ...page,
+                    parts: parts(60).map((part) => {
+                        return { ...part, check: report({ every: 60, token: secret("JOB_TOKEN") }) };
+                    }),
+                },
+            ]),
+        ).not.toThrow();
     });
 
     it("fills in what may be left out, for one that was written without definePage as well", () => {

@@ -92,6 +92,25 @@ export default definePage({
 
 A check wants a 200 (`accept` for others) and follows no redirect: write the address it leads to. The configuration never leaves the Worker, and names secrets instead of holding them.
 
+### A part that reports itself
+
+For a job at night, or for something that sleeps to save money and must not be woken each minute. Nobody asks it: it says that it ran.
+
+```ts
+// `every` is in minutes: a little more than a day.
+const backups: PartConfig = { check: report({ every: 1500, token: secret("BACKUP_TOKEN") }), id: "backup", name: "Backups" };
+```
+
+```bash
+curl -X POST -H "Authorization: Bearer $BACKUP_TOKEN" https://example-status.you.workers.dev/example/backup
+```
+
+Without a word for that long it counts as failed. A body of `slow` or `down` says that it ran and went wrong. Until its first report it is unknown.
+
+### A part only you know of
+
+`hidden: true` on a part: it is checked, and your `webhook` tells you, but it is not on the page, not in the JSON and in no post.
+
 <details>
 <summary><strong>All settings of a page</strong></summary>
 
@@ -137,7 +156,7 @@ Only what the `authors` write is published. Links, `**bold**` and `` `code` `` a
 
 The checker answers `GET /example.json` with state words, times and minutes per day. Never an address, a status code or an error.
 
-**What it costs.** It is made for Cloudflare's free plan: up to 20 parts for one page. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
+**What it costs.** It is made for Cloudflare's free plan: up to 20 parts for one page, and any number that report themselves. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
 
 **For your privacy page.** The page asks your checker each minute and its own address for new posts. GitHub sees the visitor's address, as for every page it hosts.
 

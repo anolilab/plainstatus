@@ -209,6 +209,29 @@ describe("the feed", () => {
     });
 });
 
+const HIDDEN = /secret.job/iu;
+
+it("the built page does not name a hidden part, whatever a post says", () => {
+    const [first, ...others] = page.parts;
+    const withHidden = { ...page, answer: "", parts: first ? [{ ...first, hidden: true, id: "secret-job", name: "Secret job" }, ...others, first] : [] };
+    const written = planned("2027-01-03 06:00", "2027-01-03 07:00", {}, "secret-job");
+    const { files, mistakes } = buildSite(
+        withHidden,
+        {
+            comments: [],
+            issues: [
+                written,
+                issue({ body: "<!-- plainstatus:1798624800000 secret-job -->", labels: [{ name: "plainstatus" }], user: { login: "app[bot]", type: "Bot" } }),
+            ],
+        },
+        { now: NOW, render: (built) => JSON.stringify(built) },
+    );
+
+    expect(mistakes).toHaveLength(1);
+    expect(files["index.html"]).toContain(first?.name);
+    expect(JSON.stringify(files)).not.toMatch(HIDDEN);
+});
+
 describe("the logo", () => {
     const build = (logo: string) => () => buildSite({ ...page, answer: "" }, { comments: [], issues: [] }, { logo, now: NOW, render: () => "" });
 

@@ -2,13 +2,16 @@
 import type { Io, Limit } from "./checks.ts";
 import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT } from "./checks.ts";
 import type { PageConfig, ResolvedPage } from "./config.ts";
-import { resolvePage } from "./config.ts";
+import { resolvePage, shownParts } from "./config.ts";
 import { MINUTE } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
+import type { Report } from "./reports.ts";
+import { isReporting, loadReports, readReports, takeReport } from "./reports.ts";
 import type { Incident, PageState } from "./rules.ts";
-import { EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
+import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
+import { withTables } from "./table.ts";
 import { sendMessage } from "./webhook.ts";
 
 export interface CheckerEnv extends Record<string, unknown> {
@@ -44,24 +47,6 @@ const askPlanned = async (page: ResolvedPage, known: Planned[], io: Io, now: num
     }
 };
 
-/** One row per page, with everything that is kept about it (`PageState`). `minute` is the last one that was checked. */
-const TABLE = "CREATE TABLE IF NOT EXISTS page (id TEXT PRIMARY KEY, minute INTEGER NOT NULL, state TEXT NOT NULL)";
-
-/** Makes the table when it is missed, so that nobody has to. */
-const withTable = async <T>(db: D1Database, run: () => Promise<T>): Promise<T> => {
-    try {
-        return await run();
-    } catch (error) {
-        if (!(error instanceof Error && error.message.includes("no such table"))) {
-            throw error;
-        }
-
-        await db.prepare(TABLE).run();
-
-        return await run();
-    }
-};
-
 const save = async (db: D1Database, page: string, minute: number, state: PageState): Promise<boolean> => {
     // A run that hung until the next one began keeps nothing, or it would put an older state over a newer one.
     const { meta } = await db.prepare("UPDATE page SET state = ? WHERE id = ? AND minute = ?").bind(JSON.stringify(state), page, minute).run();
@@ -80,7 +65,7 @@ const reasonsOf = (results: PromiseSettledResult<unknown>[]): string =>
 export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io: Io, limits: { limit: Limit; timeout: number }): Promise<void> => {
     const minute = Math.floor(now / MINUTE);
     // Takes the minute and reads the state in one step. No row: this minute was delivered twice.
-    const row = await withTable(
+    const row = await withTables(
         env.DB,
         async () =>
             await env.DB.prepare(
@@ -97,15 +82,24 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
 
     const app = appOf(env, page.posts?.repository);
     const before = { ...EMPTY_STATE, ...(JSON.parse(row.state) as Partial<PageState>) };
-    const [planned, readings] = await Promise.all([
+    const reporting = page.parts.filter((part) => isReporting(part));
+    const [planned, asked, reports] = await Promise.all([
         limits.limit(async () => await askPlanned(page, before.planned, io, now, limits.timeout)),
-        readParts(page.parts, env, io, { ...limits, now }),
+        readParts(
+            page.parts.filter((part) => !isReporting(part)),
+            env,
+            io,
+            { ...limits, now },
+        ),
+        reporting.length > 0 ? loadReports(env.DB, page.id) : ([] as Report[]),
     ]);
-    const state = nextState(
-        before,
-        page.parts.map(({ id }) => id),
-        { canPost: app !== undefined, canTell: page.webhook !== undefined, now, planned, readings },
-    );
+    const state = nextState(before, page.parts, {
+        canPost: app !== undefined,
+        canTell: page.webhook !== undefined,
+        now,
+        planned,
+        readings: { ...asked, ...readReports(reporting, reports, env, now) },
+    });
 
     if (!(await save(env.DB, page.id, minute, state))) {
         return;
@@ -113,7 +107,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
 
     let { incidents } = state;
     const keep = async (changed: Incident): Promise<void> => {
-        incidents = incidents.map((incident) => (incident.startedAt === changed.startedAt ? changed : incident));
+        incidents = incidents.map((incident) => (isSameIncident(incident, changed) ? changed : incident));
 
         await save(env.DB, page.id, minute, { ...state, incidents });
     };
@@ -128,9 +122,9 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
 };
 
 export const readStatus = async (page: PageConfig, db: D1Database, now: number): Promise<ReturnType<typeof publicStatus>> => {
-    const row = await withTable(db, async () => await db.prepare("SELECT state FROM page WHERE id = ?").bind(page.id).first<{ state: string }>());
+    const row = await withTables(db, async () => await db.prepare("SELECT state FROM page WHERE id = ?").bind(page.id).first<{ state: string }>());
 
-    return publicStatus(page.parts, { ...EMPTY_STATE, ...(row && (JSON.parse(row.state) as Partial<PageState>)) }, now);
+    return publicStatus(shownParts(page), { ...EMPTY_STATE, ...(row && (JSON.parse(row.state) as Partial<PageState>)) }, now);
 };
 
 const io: Io = {
@@ -145,7 +139,7 @@ const io: Io = {
 /** The Worker's default export. */
 export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
     const pages = configs.map((config) => resolvePage(config));
-    const parts = pages.flatMap((page) => page.parts);
+    const parts = pages.flatMap((page) => page.parts).filter((part) => !isReporting(part));
     const timeout = timeoutFor(parts.length);
     const [tooSlow] = tooSlowFor(parts, timeout);
 
@@ -166,6 +160,14 @@ export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHand
     return {
         async fetch(request, env) {
             const { pathname } = new URL(request.url);
+
+            if (request.method === "POST") {
+                const [, id, part = ""] = pathname.split("/", 3);
+                const reported = pages.find((entry) => entry.id === id);
+
+                return reported ? await takeReport(reported, part, request, env) : new Response("Not found", { status: 404 });
+            }
+
             const page = pages.find(({ id }) => pathname === `/${id}.json`);
 
             if (!page || request.method !== "GET") {

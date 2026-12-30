@@ -1,6 +1,6 @@
 /** What the page says and when it changes its mind. Pure: no clock, no network, no database. */
 
-import type { Reading } from "./config.ts";
+import type { PartConfig, Reading } from "./config.ts";
 import { DAY, DAYS_SHOWN, MINUTE, SILENT_AFTER } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { plannedFor } from "./planned.ts";
@@ -20,6 +20,8 @@ export type PostState = { issue: number; state: "done" | "open" } | { state: "no
 /** From the first part that was down until all of them work again. Several parts at once are one incident. */
 export interface Incident {
     endedAt: number | null;
+    /** About hidden parts. They have an incident of their own, as a post must not name them. */
+    isHidden?: true;
     /** What the webhook was told: "sent" that it is down, "done" that it is over. */
     message: "done" | "none" | "sent" | "wanted";
     parts: string[];
@@ -88,11 +90,13 @@ export const advance = (part: Part, reading: Reading | undefined, now: number): 
 
 const hasFailedLongEnough = ({ recent }: Part): boolean => recent.length === POST_AFTER && recent.every(({ reading }) => reading === "down");
 
+export const isSameIncident = (one: Incident, other: Incident): boolean => one.startedAt === other.startedAt && one.isHidden === other.isHidden;
+
 /** The incident after this minute: a new one, the open one, or the open one with its end. */
 const trackIncident = (
     open: Incident | undefined,
     parts: Part[],
-    { canPost, canTell, now }: Pick<Minute, "canPost" | "canTell" | "now">,
+    { canPost, canTell, isHidden, now }: Pick<Minute, "canPost" | "canTell" | "now"> & { isHidden: boolean },
 ): Incident | undefined => {
     const down = parts.filter(({ state }) => state === "down");
 
@@ -114,12 +118,13 @@ const trackIncident = (
         parts: [],
         post: { state: "none" },
         startedAt: Math.min(...down.map(({ since }) => since)),
+        ...(isHidden && { isHidden }),
     };
 
     return {
         ...incident,
         parts: [...new Set([...incident.parts, ...down.map(({ id }) => id)])],
-        post: canPost && incident.post.state === "none" && down.some((part) => hasFailedLongEnough(part)) ? { state: "wanted" } : incident.post,
+        post: canPost && !isHidden && incident.post.state === "none" && down.some((part) => hasFailedLongEnough(part)) ? { state: "wanted" } : incident.post,
     };
 };
 
@@ -163,8 +168,8 @@ export interface Minute {
 }
 
 /** One minute for a whole page. What is planned is no failure, so a part keeps its state while work on it lasts. Parts that left the configuration leave the state. */
-export const nextState = (state: PageState, ids: string[], { canPost, canTell, now, planned, readings }: Minute): PageState => {
-    const before = ids.map((id) => state.parts.find((part) => part.id === id) ?? newPart(id));
+export const nextState = (state: PageState, configs: Pick<PartConfig, "hidden" | "id">[], { canPost, canTell, now, planned, readings }: Minute): PageState => {
+    const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
     // A webhook that was taken out of the configuration is told nothing, also not when it comes back.
     const known = canTell
@@ -172,10 +177,14 @@ export const nextState = (state: PageState, ids: string[], { canPost, canTell, n
         : state.incidents.map((entry): Incident => {
               return { ...entry, message: "none" };
           });
-    const incident = trackIncident(
-        known.find(({ endedAt }) => endedAt === null),
-        parts,
-        { canPost, canTell, now },
+    const hidden = new Set(configs.filter((config) => config.hidden).map(({ id }) => id));
+    const running = [false, true].flatMap(
+        (isHidden) =>
+            trackIncident(
+                known.find((incident) => incident.endedAt === null && (incident.isHidden ?? false) === isHidden),
+                parts.filter(({ id }) => hidden.has(id) === isHidden),
+                { canPost, canTell, isHidden, now },
+            ) ?? [],
     );
 
     return {
@@ -191,7 +200,7 @@ export const nextState = (state: PageState, ids: string[], { canPost, canTell, n
                 return [part.id, countDay(days, plannedFor(planned, part.id, now) ? "works" : part.state, now)];
             }),
         ),
-        incidents: [...known.filter(({ endedAt }) => endedAt !== null), ...(incident ? [incident] : [])].filter((entry) => isUnfinished(entry)),
+        incidents: [...known.filter(({ endedAt }) => endedAt !== null), ...running].filter((entry) => isUnfinished(entry)),
         parts,
         planned,
     };

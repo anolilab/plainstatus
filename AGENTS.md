@@ -12,11 +12,15 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 - **`/<page>.json` is public**: state words, times and minutes. Never an address, a status code or an error text. The same for posts.
 - **The configuration never leaves the Worker**, and names secrets instead of holding them.
 - **"Works again" means works**: a part that answers, but late, keeps its post open. A part that left the configuration did not recover.
+- **Nothing about a hidden part is public.** Its incident is one of its own (`isHidden`), so no post can name it. What leaves the checker or goes into
+  the page takes its parts from `shownParts`.
+- **A part that reports itself is unknown until its first word**, and when its token is missing here. `POST /<page>/<part>` answers a wrong token and a part
+  that is not there in the same way.
 - **It closes only a post whose number it stored.** Before it opens one it looks for its own marker, written by a bot: GitHub's answer can get lost, and
   anyone can write an issue.
 - **A run keeps its result within its minute**: five requests at a time, 22 seconds for all first tries and again for the second. A minute delivered twice
   counts once, and a run that hung until the next one began keeps nothing and posts nothing.
-- **One row per page.** The free plan allows 100,000 written rows and 5 million read rows a day, and any visitor can ask for the JSON.
+- **One row per page**, and one for each part that reports itself. The free plan allows 100,000 written rows and 5 million read rows a day, and any visitor can ask for the JSON.
 - **Only the named `authors` and the checker's own bot posts are published.** The repository is public. A post's text never becomes markup: `prose.tsx` knows
   links, bold and code, and nothing else.
 - **Planned work is never guessed.** It silences the checks, so a time or a part nobody can read keeps it off the page, with a mistake that names it.

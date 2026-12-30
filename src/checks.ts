@@ -133,6 +133,11 @@ const tryOnce = async (check: Check, env: Record<string, unknown>, send: Io["fet
         ]);
     }
 
+    if (check.kind === "report") {
+        // `reports.ts` reads these.
+        throw new CannotSay("unasked", "it reports itself");
+    }
+
     if (check.kind === "worker") {
         const binding = env[check.binding] as Fetcher;
 

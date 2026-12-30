@@ -2,11 +2,11 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLimit, timeoutFor, USER_AGENT } from "./checks.ts";
 import type { ResolvedPage, Webhook } from "./config.ts";
-import { custom, http, resolvePage, secret, worker } from "./config.ts";
+import { custom, http, report, resolvePage, secret, worker } from "./config.ts";
 import { postsFrom } from "./issues.ts";
 import type { CheckerEnv } from "./worker.ts";
 import { CALLS, callsFor, createChecker, readStatus, tick } from "./worker.ts";
@@ -134,7 +134,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
     // The checker makes it again.
-    await world.db.prepare("DROP TABLE IF EXISTS page").run();
+    await world.db.batch(["page", "report"].map((table) => world.db.prepare(`DROP TABLE IF EXISTS ${table}`)));
     world.answers = { [BACKEND]: healthy, [GATEWAY]: healthy, [OUTSIDE]: healthy, [SITE]: healthy };
     world.issues = [];
     world.calls = [];
@@ -501,6 +501,57 @@ describe("a message", () => {
         expect(told[0]?.type).toBe(type);
     });
 
+    it("is all that anyone hears about a hidden part", async () => {
+        listen("json");
+        world.env["GITHUB_APP_ID"] = "42";
+        world.page = {
+            ...world.page,
+            parts: world.page.parts.map((part) => (part.id === "documents" ? { ...part, hidden: true } : part)),
+        };
+        await pass(0, 12);
+
+        expect(told.map(({ body }) => (JSON.parse(body) as { parts: string[] }).parts)).toEqual([["documents"]]);
+        expect(world.issues).toEqual([]);
+        expect(JSON.stringify(await status(12))).not.toContain("ocuments");
+
+        // One that is seen fails with it: its post names the other one nowhere.
+        world.answers[SITE] = down;
+        await pass(12, 24);
+        expect(world.issues).toMatchObject([{ title: "Problem with: Website" }]);
+        expect(JSON.stringify(world.issues)).not.toContain("ocuments");
+
+        // And someone who names it in a post is told that there is no such part.
+        const issue = { body: "### Parts\n\nReading documents", closed_at: null, created_at: "2026-12-30T10:00:00Z", number: 9, state: "open" as const };
+        const { mistakes, posts } = postsFrom(world.page, [{ ...issue, title: "Late", user: { login: "octocat", type: "User" } }], []);
+
+        expect(mistakes[0]).toContain('no part is called "Reading documents"');
+        expect(posts).toMatchObject([{ parts: [] }]);
+    });
+
+    it("about a hidden part and one about the others are two, also when both began in the same minute", async () => {
+        listen("json");
+        world.answers[SITE] = down;
+        world.page = { ...world.page, parts: world.page.parts.map((part) => (part.id === "documents" ? { ...part, hidden: true } : part)) };
+        await pass(0, 8);
+
+        expect(told.map(({ body }) => (JSON.parse(body) as { parts: string[] }).parts)).toEqual([["site"], ["documents"]]);
+    });
+
+    it("may name a part that its post must not, once the part is hidden", async () => {
+        listen("text");
+        world.env["GITHUB_APP_ID"] = "42";
+        world.answers[SITE] = down;
+        await pass(0, 12);
+        expect(world.issues[0]?.body).toContain("Website, Reading documents");
+
+        world.issues = [];
+        await world.db.prepare("DELETE FROM page").run();
+        await pass(12, 15);
+        world.page = { ...world.page, parts: world.page.parts.map((part) => (part.id === "documents" ? { ...part, hidden: true } : part)) };
+        await pass(15, 27);
+        expect(world.issues[0]?.body).toContain(": Website.");
+    });
+
     it("is tried again, never keeps the post back, and never shows its address", async () => {
         listen("text");
         world.env["GITHUB_APP_ID"] = "42";
@@ -555,6 +606,95 @@ describe("the Worker", () => {
         expect(await response.json()).toMatchObject({ parts: [{ id: "site" }, {}, {}, {}, {}, {}] });
         expect((await ask("/example")).status).toBe(404);
         expect((await ask("/other.json")).status).toBe(404);
+    });
+
+    describe("a part that reports itself", () => {
+        const say = async (path: string, { body, token = "job-token" }: { body?: string; token?: string } = {}): Promise<number> => {
+            const { fetch } = createChecker([world.page]);
+            const request = new Request(`https://checker.example${path}`, { body, headers: { authorization: `Bearer ${token}` }, method: "POST" });
+            const { status: code } = await fetch(request as unknown as Parameters<typeof fetch>[0], world.env, {} as unknown as Parameters<typeof fetch>[2]);
+
+            return code;
+        };
+        const stateAt = async (minute: number): Promise<string | undefined> => (await statesAt(minute))["backup"];
+
+        beforeEach(() => {
+            vi.useFakeTimers({ now: START, toFake: ["Date"] });
+            world.env["JOB_TOKEN"] = "job-token";
+            world.page = resolvePage({
+                ...world.page,
+                parts: [...world.page.parts, { check: report({ every: 5, token: secret("JOB_TOKEN") }), id: "backup", name: "Backup" }],
+            });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("is unknown until its first word, works, and is down when it stays away", async () => {
+            await minutes(0, 3);
+            expect(await stateAt(3)).toBe("unknown");
+
+            vi.setSystemTime(START + 3 * MINUTE);
+            expect(await say("/example/backup")).toBe(204);
+            await minutes(3, 9);
+            expect(await stateAt(9)).toBe("works");
+
+            // Five minutes, and three more in a row.
+            await minutes(9, 12);
+            expect(await stateAt(12)).toBe("down");
+
+            vi.setSystemTime(START + 12 * MINUTE);
+            expect(await say("/example/backup", { body: "slow\n" })).toBe(204);
+            await minutes(12, 15);
+            expect(await stateAt(15)).toBe("slow");
+        });
+
+        it("is not down because we lost its token", async () => {
+            const log = vi.spyOn(console, "error").mockReturnValue();
+
+            await say("/example/backup");
+            await minutes(0, 3);
+            delete world.env["JOB_TOKEN"];
+            await minutes(3, 12);
+
+            expect(await stateAt(12)).toBe("works");
+            expect(log).toHaveBeenLastCalledWith('Part "backup" cannot report: the Worker has no JOB_TOKEN');
+            log.mockRestore();
+        });
+
+        it("is believed only with its token, and a stranger learns no names", async () => {
+            const { answers } = world;
+
+            world.answers = {};
+            expect(
+                await Promise.all([
+                    say("/example/backup", { token: "wrong" }),
+                    say("/example/backup", { token: "" }),
+                    say("/example/site"),
+                    say("/example/nothing"),
+                    say("/other/backup"),
+                    say("/example/backup", { body: "broken" }),
+                    say("/example/backup", { body: "x".repeat(5000) }),
+                ]),
+            ).toEqual([401, 401, 401, 401, 404, 400, 400]);
+            world.answers = answers;
+            await minutes(0, 3);
+            expect(await stateAt(3)).toBe("unknown");
+        });
+
+        it("writes no more than twice a minute, however often it is said", async () => {
+            await say("/example/backup");
+
+            const row = async () => await world.db.prepare("SELECT at, reading FROM report").first();
+            const first = await row();
+
+            vi.setSystemTime(START + 10_000);
+            await say("/example/backup");
+            expect(await row()).toEqual(first);
+            await say("/example/backup", { body: "down" });
+            expect(await row()).toEqual({ at: START + 10_000, reading: "down" });
+        });
     });
 
     it("says that it cannot answer when its database is away", async () => {
