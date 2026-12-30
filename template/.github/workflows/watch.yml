@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
     watch:
-        runs-on: "ubuntu-24.04"
+        runs-on: "ubuntu-26.04"
         timeout-minutes: 10
         env:
             GITHUB_TOKEN: "${{ github.token }}"
@@ -27,7 +27,7 @@ jobs:
                   persist-credentials: false
             - uses: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce" # v7.2.0
               with:
-                  node-version: "24"
+                  node-version: "26.15.1"
             - run: "npm ci"
             - run: "npx plainstatus watch"
             - name: "Stay switched on"
