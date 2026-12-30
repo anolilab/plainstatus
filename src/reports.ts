@@ -21,13 +21,17 @@ const WORDS = new Set<string>(["down", "slow", "works"] satisfies Reading[]);
 
 export const isReporting = (part: PartConfig): part is ReportPart => part.check.kind === "report";
 
+const canReport = ({ check }: ReportPart, env: Record<string, unknown>): boolean => typeof env[check.token.secret] === "string";
+const isLate = ({ check }: ReportPart, { at }: Report, now: number): boolean => now - at > check.every * MINUTE;
+
 /** One reading per part. None as long as it never reported, and when nobody could: both say nothing about the part. */
 export const readReports = (parts: ReportPart[], reports: Report[], env: Record<string, unknown>, now: number): Record<string, Reading | undefined> =>
     Object.fromEntries(
-        parts.map(({ check, failsAs = "down", id }) => {
-            const last = reports.find(({ part }) => part === id);
+        parts.map((part) => {
+            const { check, failsAs = "down", id } = part;
+            const last = reports.find((entry) => entry.part === id);
 
-            if (typeof env[check.token.secret] !== "string") {
+            if (!canReport(part, env)) {
                 // eslint-disable-next-line no-console -- the Worker's log is where this is read.
                 console.error(`Part "${id}" cannot report: the Worker has no ${check.token.secret}`);
 
@@ -38,16 +42,39 @@ export const readReports = (parts: ReportPart[], reports: Report[], env: Record<
                 return [id, undefined];
             }
 
-            const reading = now - last.at > check.every * MINUTE ? "down" : last.reading;
+            const reading = isLate(part, last, now) ? "down" : last.reading;
 
             return [id, reading === "down" ? failsAs : reading];
         }),
     );
 
-export const loadReports = async (db: D1Database, page: string): Promise<Report[]> => {
-    const { results } = await withTables(db, async () => await db.prepare("SELECT part, at, reading FROM report WHERE page = ?").bind(page).all<Report>());
+/**
+ * The last word of each part. One from a time when nobody could report is forgotten, or the part would be late at once: its token was missing, or it
+ * was not in the configuration (`known` holds those that were in the last minute).
+ */
+export const loadReports = async (
+    env: Record<string, unknown> & { DB: D1Database },
+    page: string,
+    parts: ReportPart[],
+    { known, now }: { known: string[]; now: number },
+): Promise<Report[]> => {
+    if (parts.length === 0) {
+        return [];
+    }
 
-    return results;
+    const { results } = await withTables(
+        env.DB,
+        async () => await env.DB.prepare("SELECT part, at, reading FROM report WHERE page = ?").bind(page).all<Report>(),
+    );
+    const isGood = (report: Report): boolean =>
+        parts.some((part) => part.id === report.part && canReport(part, env) && (known.includes(part.id) || !isLate(part, report, now)));
+    const old = results.filter((report) => !isGood(report));
+
+    if (old.length > 0) {
+        await env.DB.batch(old.map(({ part }) => env.DB.prepare("DELETE FROM report WHERE page = ? AND part = ?").bind(page, part)));
+    }
+
+    return results.filter((report) => isGood(report));
 };
 
 const digest = (text: string): Buffer => createHash("sha256").update(text).digest();

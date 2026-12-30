@@ -103,6 +103,14 @@ describe("the big sentence", () => {
         );
     });
 
+    it("is about the outage, also when a newer problem is open", () => {
+        const outage = post({ number: 1, startsAt: "2026-12-30T01:00:00Z", title: "Nothing works", weight: "outage" });
+        const newer = post({ number: 2, startsAt: "2026-12-30T02:00:00Z" });
+
+        expect(sentence(status(), [newer, outage])).toMatchObject({ title: "Nothing works.", tone: "down" });
+        expect(sentence(status(), [newer, { ...outage, endsAt: "2026-12-30T03:00:00Z" }])).toMatchObject({ title: "Slow.", tone: "slow" });
+    });
+
     it("believes the author that it is an outage, also when the checks see nothing", () => {
         expect(sentence(status(), [post({ weight: "outage" })])).toMatchObject({
             detail: "Written at 11:30. Our checks find no problem right now.",

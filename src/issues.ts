@@ -17,6 +17,7 @@ const HEADINGS = Object.values(TEXTS).flatMap((texts) => FIELDS.map((field) => [
 const EMPTY = "_No response_";
 const COMMENT = /<!--[\s\S]*?-->/gu;
 const HEADING = "### ";
+const COLON = /:$/u;
 const LIST_MARK = /^[-*] /u;
 const TICKED = /^\[x\] /iu;
 const LINE_BREAK = /\r?\n/u;
@@ -61,13 +62,16 @@ export const readTime = (text: string, timeZone: string): string | undefined => 
 type Field = (typeof FIELDS)[number];
 type Sections = Partial<Record<Field, string>>;
 
+/** Without a remark: "Starts (Berlin time)", "Ends:". */
+const nameOf = (heading: string): string => (heading.split("(", 1)[0] ?? "").trim().replace(COLON, "").toLowerCase();
+
 const sectionsOf = (body: string): { rest: string; sections: Sections } => {
     const sections: Sections = {};
     const rest: string[] = [];
     let current: Field | undefined;
 
     for (const line of body.replaceAll(COMMENT, "").replaceAll("\r\n", "\n").split("\n")) {
-        const heading = line.startsWith(HEADING) ? line.slice(HEADING.length).trim().toLowerCase() : undefined;
+        const heading = line.startsWith(HEADING) ? nameOf(line.slice(HEADING.length)) : undefined;
 
         if (heading === undefined) {
             if (current) {
@@ -76,8 +80,8 @@ const sectionsOf = (body: string): { rest: string; sections: Sections } => {
                 rest.push(line);
             }
         } else {
-            // A heading ends in a remark, such as "Starts (Berlin time)".
-            [current] = HEADINGS.find(([, name]) => heading.startsWith(name)) ?? [];
+            // The whole heading, or an ordinary one such as "Final update" would be taken for "Fin".
+            [current] = HEADINGS.find(([, name]) => heading === name) ?? [];
 
             if (!current) {
                 rest.push(line);

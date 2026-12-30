@@ -85,7 +85,18 @@ describe("the configuration", () => {
             'supplier "Supplier": "status.json" is not a web address; supplier "Supplier": no part has the id "mail"',
         );
         expect(() => definePage({ ...page, suppliers: [{ ...supplier, parts: ["site"] }] })).not.toThrow();
-        expect(() => createChecker([{ ...page, parts: parts(20), suppliers: [supplier, supplier, supplier, supplier] }])).toThrow("too many for one checker");
+        expect(() => definePage({ ...page, suppliers: [supplier, supplier] })).toThrow("two suppliers have the same name");
+        expect(() =>
+            createChecker([
+                {
+                    ...page,
+                    parts: parts(20),
+                    suppliers: ["a", "b", "c", "d"].map((name) => {
+                        return { ...supplier, name };
+                    }),
+                },
+            ]),
+        ).toThrow("too many for one checker");
     });
 
     it("fills in what may be left out, for one that was written without definePage as well", () => {

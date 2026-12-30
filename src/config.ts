@@ -37,7 +37,11 @@ export interface PartConfig {
     failsAs?: "down" | "slow";
     /** Parts with the same group stand together under this name, where the first of them stands. */
     group?: string;
-    /** Checked, and you get the message, but nothing about it is public: not on the page, not in the JSON, not in a post. It needs a `webhook`. */
+
+    /**
+     * Checked, and you get the message, but it is not on the page, not in the JSON and in no post. It needs a `webhook`. It is no secret: who can read
+     * this file, in a public repository everyone, reads its name and address here.
+     */
     hidden?: boolean;
     /** Keeps the history: do not change it later. */
     id: string;
@@ -209,6 +213,7 @@ const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts,
         ...(webhook ? problemsOfWebhook(webhook) : []),
         ...(shownParts({ parts }).length === 0 ? ["it has no parts to show"] : []),
         ...(webhook === undefined && parts.some(({ hidden }) => hidden) ? ["it has a hidden part and no webhook, so nobody would hear about it"] : []),
+        ...(new Set(suppliers.map(({ name }) => name)).size < suppliers.length ? ["two suppliers have the same name"] : []),
         ...suppliers.flatMap(({ home: page, name, parts: needed = [], url: address }) => [
             ...[page, address].filter((entry) => !isWebAddress(entry)).map((entry) => `supplier "${name}": "${entry}" is not a web address`),
             ...needed.filter((entry) => !ids.includes(entry)).map((entry) => `supplier "${name}": no part has the id "${entry}"`),

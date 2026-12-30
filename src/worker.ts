@@ -8,7 +8,6 @@ import { MINUTE } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
-import type { Report } from "./reports.ts";
 import { isReporting, loadReports, readReports, takeReport } from "./reports.ts";
 import type { Incident, PageState, PublicStatus } from "./rules.ts";
 import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
@@ -97,12 +96,13 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
             io,
             { ...limits, now },
         ),
-        reporting.length > 0 ? loadReports(env.DB, page.id) : ([] as Report[]),
+        loadReports(env, page.id, reporting, { known: before.parts.map(({ id }) => id), now }),
         askSuppliers(page, before, io.fetch, limits.limit),
     ]);
     const state = nextState(before, page.parts, {
         canPost: app !== undefined,
         canTell: page.webhook !== undefined,
+        isWaiting: reporting.some(({ hidden }) => !hidden),
         now,
         planned,
         readings: { ...asked, ...readReports(reporting, reports, env, now) },

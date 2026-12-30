@@ -107,9 +107,11 @@ curl -X POST -H "Authorization: Bearer $BACKUP_TOKEN" https://example-status.you
 
 Without a word for that long it counts as failed. A body of `slow` or `down` says that it ran and went wrong. Until its first report it is unknown.
 
-### A part only you know of
+### A part that is not on the page
 
 `hidden: true` on a part: it is checked, and your `webhook` tells you, but it is not on the page, not in the JSON and in no post.
+
+> It is out of the way, and **not a secret**. `status.config.ts` lies in your public repository, and whoever looks there reads its name and address.
 
 ### What the services you depend on say
 

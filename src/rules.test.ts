@@ -177,6 +177,11 @@ describe("the public answer", () => {
         });
     });
 
+    it("does not show by its time that a hidden part was checked", () => {
+        expect(play({ hiddenJob: "www", site: "---" }).at(-1)?.checkedAt).toBeNull();
+        expect(play({ hiddenJob: "---", site: "www" }).at(-1)?.checkedAt).toBe(at(2));
+    });
+
     it("keeps ninety days and forgets the rest", () => {
         let state: PageState = play({ site: "www" }).at(-1) ?? EMPTY_STATE;
 

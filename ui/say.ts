@@ -209,7 +209,9 @@ export const say = (answer: Answer, scene: Scene): Said => {
         return { detail: texts.offline_hint(), title: texts.offline(), tone: "unknown" };
     }
 
-    const open = data.posts.find((post) => isProblem(post) && !isOver(post, now));
+    const problems = data.posts.filter((post) => isProblem(post) && !isOver(post, now));
+    // The newest, but nothing newer hides an outage.
+    const open = problems.find(({ weight }) => weight === "outage") ?? problems[0];
 
     if (open) {
         return fromPost(scene, open, answer);

@@ -8,6 +8,9 @@ import { createClock } from "./clock.ts";
 import { dotFor } from "./dot.ts";
 import { ArchivePage, StatusPage } from "./page.tsx";
 
+/** The script and its words belong together. A browser that kept one of them from before an update must not mix them. */
+const VERSION = `v=${encodeURIComponent((import.meta as unknown as { env: { VERSION: string } }).env.VERSION)}`;
+
 export const render = ({ builtAt, data }: Built): string => {
     const texts = TEXTS[data.language];
     const title = `${data.name} ${texts.status()}`;
@@ -33,8 +36,8 @@ export const render = ({ builtAt, data }: Built): string => {
 <link rel="icon" href="${escape(dotFor("unknown"))}">
 <link rel="stylesheet" href="./assets/page.css">
 <link rel="alternate" type="application/atom+xml" title="${escape(title)}" href="./feed.xml">
-<link rel="modulepreload" href="./assets/${data.language}.js">
-<script type="module" src="./assets/page.js"></script>
+<link rel="modulepreload" id="texts" href="./assets/${data.language}.js?${VERSION}">
+<script type="module" src="./assets/page.js?${VERSION}"></script>
 </head>
 <body>
 <div id="page">${renderToString(data.view === "archive" ? <ArchivePage {...scene} /> : <StatusPage answer="asking" {...scene} />)}</div>

@@ -142,11 +142,13 @@ const LiveStatus = ({ built, texts }: { built: Built; texts: Texts }) => {
 
 const root = document.querySelector("#page");
 const source = document.querySelector("#data")?.textContent;
+const words = document.querySelector<HTMLLinkElement>("#texts")?.href;
 
-if (root && source) {
+if (root && source && words) {
     const built = JSON.parse(source) as Built;
     // A file for each language, so nobody loads the others.
-    const texts = (await import(`../src/paraglide/messages/${built.data.language}.js`)) as Texts;
+    // eslint-disable-next-line jsdoc/check-tag-names -- Vite must leave this address as it is.
+    const texts = (await import(/** @vite-ignore */ words)) as Texts;
 
     hydrate(built.data.view === "archive" ? <LiveArchive built={built} texts={texts} /> : <LiveStatus built={built} texts={texts} />, root);
 }
