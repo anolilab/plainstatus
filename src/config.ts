@@ -1,5 +1,6 @@
 /** What a person writes in `status.config.ts`. It is checked when the Worker starts and never leaves it. */
 
+import { isColor } from "./colors.ts";
 import type { Language } from "./texts.ts";
 import { TEXTS } from "./texts.ts";
 
@@ -83,21 +84,53 @@ export interface Supplier {
     url: string;
 }
 
+/** As `#rrggbb`. What is left out is the page's own. */
+export interface BrandColors {
+    /** Links, and the ring around what the keyboard is on. One for both looks is enough: it is moved until it can be read on the other. */
+    accent?: string;
+    background?: string;
+    text?: string;
+}
+
+/** Your look instead of ours. Files are named from where the configuration lies, such as "brand/logo.svg". */
+export interface Brand {
+    /** The line "Powered by plainstatus" at the bottom. Default: true. */
+    credit?: boolean;
+    dark?: BrandColors;
+    /** A WOFF2 file with all weights in it (a variable font). */
+    font?: string;
+    /** For the browser's tab: an SVG or a square PNG. A dot on it says when something is wrong. */
+    icon?: string;
+    /** Shown where someone shares the page: a PNG or JPEG of 1200 by 630. */
+    image?: string;
+    light?: BrandColors;
+    /** SVG, PNG, JPEG or WebP. An SVG with `currentColor` follows light and dark. */
+    logo?: string;
+    /** The logo says the name already, so it is not written beside it. */
+    logoHasName?: boolean;
+    /** The page has this look only. Default: both, as the visitor's device has it. */
+    look?: "dark" | "light";
+}
+
+export interface Link {
+    text: string;
+    url: string;
+}
+
 export interface PageConfig {
+    brand?: Brand;
     /** Where the checker runs, such as `https://example-status.you.workers.dev`. The page needs it, the checker does not. */
     checker?: string;
     /** An address or `mailto:` for people for whom something does not work although the page says it does. */
     contact?: string;
-    /** The line "Powered by plainstatus" at the bottom. Default: true. */
-    credit?: boolean;
     /** The address of the product, for the link at the bottom. */
     home?: string;
     /** The checker answers `/<id>.json`. */
     id: string;
     /** Default: "en". */
     language?: Language;
-    /** An SVG file beside the configuration. Use `currentColor` in it, for light and dark. */
-    logo?: string;
+    /** More links at the bottom, such as your imprint and your privacy page. */
+    links?: Link[];
     /** What the page is about: the name of your product. */
     name: string;
     parts: PartConfig[];
@@ -151,6 +184,12 @@ const ID = /^[a-z][a-z0-9-]*$/u;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
 const SENSITIVE_HEADER = /authorization|cookie|key|secret|token/iu;
 
+/** `/logo.svg`, `C:\\logo.svg` or `../logo.svg`. */
+const OUTSIDE = /^(?:[/\\]|[a-z]:|\.\.(?:[/\\]|$))/iu;
+
+/** The files a brand names. They belong into the repository, or the page cannot be built there. */
+export const brandPaths = ({ font, icon, image, logo }: Brand = {}): string[] => [font, icon, image, logo].filter((path) => path !== undefined);
+
 const isWebAddress = (value: string): boolean => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 
 const isSecret = (value: unknown): value is Secret => typeof (value as Partial<Secret> | undefined)?.secret === "string";
@@ -197,16 +236,45 @@ const problemsOfPosts = ({ authors, repository }: PostsConfig): string[] => [
     ...((authors as string[] | undefined)?.length ? [] : ["its posts have no authors, so none would be published"]),
 ];
 
-const problemsOf = ({ checker, contact, home, id, language = "en", parts, posts, suppliers = [], timeZone = "UTC", url, webhook }: PageConfig): string[] => {
+const problemsOfBrand = (brand: Brand): string[] => [
+    ...[brand.light, brand.dark]
+        .flatMap((colors) => Object.values(colors ?? {}) as string[])
+        .filter((color) => !isColor(color))
+        .map((color) => `the brand's color "${color}" is not written as #rrggbb`),
+    ...brandPaths(brand)
+        .filter((path) => OUTSIDE.test(path))
+        .map((path) => `the brand's file "${path}" must lie beside the configuration, or the page cannot be built on GitHub`),
+    ...(brand.logoHasName && brand.logo === undefined ? ["the brand has logoHasName and no logo"] : []),
+];
+
+const isAddress = (value: string): boolean => isWebAddress(value) || value.startsWith("mailto:");
+
+const problemsOf = ({
+    brand,
+    checker,
+    contact,
+    home,
+    id,
+    language = "en",
+    links = [],
+    parts,
+    posts,
+    suppliers = [],
+    timeZone = "UTC",
+    url,
+    webhook,
+}: PageConfig): string[] => {
     const ids = parts.map((part) => part.id);
     const twice = new Set(ids.filter((entry, index) => ids.indexOf(entry) !== index));
 
     return [
         ...[id, ...ids].filter((entry) => !ID.test(entry)).map((entry) => `the id "${entry}" may hold small letters, digits and hyphens only`),
         ...[url, checker, home].filter((entry) => entry !== undefined && !isWebAddress(entry)).map((entry) => `"${String(entry)}" is not a web address`),
-        ...(contact === undefined || isWebAddress(contact) || contact.startsWith("mailto:")
-            ? []
-            : [`the contact "${contact}" is neither a web address nor mailto:`]),
+        ...(brand ? problemsOfBrand(brand) : []),
+        ...links
+            .filter(({ url: address }) => !isAddress(address))
+            .map(({ text, url: address }) => `the link "${text}" leads to "${address}", which is no address`),
+        ...(contact === undefined || isAddress(contact) ? [] : [`the contact "${contact}" is neither a web address nor mailto:`]),
         ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}", only for ${Object.keys(TEXTS).join(", ")}`]),
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(posts ? problemsOfPosts(posts) : []),

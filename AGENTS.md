@@ -37,6 +37,8 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 - **A day with a problem is a button**, every other day answers to a pointer only: 90 stops a part would lock the keyboard in.
 - **Nothing moves while someone reads.** The first answer decides whether a group starts open, after that only the visitor does. The bars of every row have
   the same width, so a day stands at the same place in each.
+- **A brand cannot make the page hard to read.** `src/colors.ts` mixes every colour from two or three, and refuses a text or accent under a contrast of 4.5.
+  The colours of the states stay ours: red means down on every page. With `credit: false` no word of ours is in the page.
 - **File names without a hash**: a page that a browser kept must still find its style.
 - **At most 50 calls to the outside a run** (`CALLS`): a new kind of call belongs in `A_PART` or `A_PAGE`. More parts mean less time for each, so a part
   must count as slow before its time is up.

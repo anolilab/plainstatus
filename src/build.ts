@@ -2,6 +2,7 @@
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { BrandFiles } from "./brand.ts";
 import type { ResolvedPage } from "./config.ts";
 import { shownParts } from "./config.ts";
 import { feedOf } from "./feed.ts";
@@ -10,37 +11,32 @@ import { plannedFrom, postsFrom } from "./issues.ts";
 import { DAY, DAYS_SHOWN } from "./limits.ts";
 import type { Built, PageData, Post } from "./page.ts";
 
-const STYLE = /<style|\sstyle=/iu;
-
 export type Render = (built: Built) => string;
 
 export interface Site {
-    files: Record<string, string>;
+    files: Record<string, string | Uint8Array>;
     mistakes: string[];
 }
+
+const NO_BRAND: BrandFiles = { data: { hasCredit: true }, files: {} };
 
 export const buildSite = (
     page: ResolvedPage & { answer: string },
     { comments, issues }: { comments: CommentAnswer[]; issues: IssueAnswer[] },
-    { logo, now, render }: { logo?: string; now: number; render: Render },
+    { brand = NO_BRAND, now, render }: { brand?: BrandFiles; now: number; render: Render },
 ): Site => {
-    // Inside of the page its styles are not allowed, and beside it `currentColor` has no colour to take.
-    if (logo?.includes("currentColor") && STYLE.test(logo)) {
-        throw new Error('The logo has both currentColor and styles. Write the other colours as fill="…" and stroke="…"');
-    }
-
     const { mistakes, posts } = postsFrom(page, issues, comments);
     const isRecent = ({ endsAt }: Post): boolean => endsAt === null || now - Date.parse(endsAt) < DAYS_SHOWN * DAY;
     const recent = posts.filter((post) => isRecent(post));
-    const { answer, contact, credit = true, home, language, name, timeZone, url } = page;
+    const { answer, contact, home, language, links, name, timeZone, url } = page;
     const shared: Omit<PageData, "posts" | "view"> = {
+        ...brand.data,
         answer,
         contact,
         hasArchive: recent.length < posts.length,
-        hasCredit: credit,
         home,
         language,
-        logo,
+        links,
         name,
         // Never the checks: this is written into the page.
         parts: shownParts(page).map(({ about, group, id, name: partName, problem }) => {
@@ -53,6 +49,7 @@ export const buildSite = (
 
     return {
         files: {
+            ...brand.files,
             "archive.html": render({ builtAt: now, data: { ...shared, posts, view: "archive" } }),
             "feed.xml": feedOf(page, posts, now),
             "index.html": render(start),

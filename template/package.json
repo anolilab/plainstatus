@@ -5,6 +5,7 @@
     "scripts": {
         "build": "plainstatus build",
         "deploy": "wrangler deploy",
+        "preview": "plainstatus preview",
         "setup": "plainstatus setup"
     },
     "dependencies": {

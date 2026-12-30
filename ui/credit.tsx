@@ -1,6 +1,6 @@
 import { useShow } from "./show.ts";
 
-/** Who made the page. `credit: false` in the configuration takes it away. */
+/** Who made the page. `brand: { credit: false }` in the configuration takes it away. */
 export const Credit = () => (
     <p class="flex items-center justify-center gap-2 border-t border-line py-[18px] text-sm text-quiet">
         {useShow().texts.powered_by()}

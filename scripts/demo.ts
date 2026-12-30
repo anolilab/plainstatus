@@ -8,9 +8,11 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import type { BrandFiles } from "../src/brand.ts";
+import { readBrand } from "../src/brand.ts";
 import type { Render } from "../src/build.ts";
 import { buildSite, writeSite } from "../src/build.ts";
-import type { ResolvedPage } from "../src/config.ts";
+import type { Brand, ResolvedPage } from "../src/config.ts";
 import { http, resolvePage } from "../src/config.ts";
 import type { CommentAnswer, IssueAnswer } from "../src/github.ts";
 import type { PublicState, PublicSupplier } from "../src/rules.ts";
@@ -25,7 +27,22 @@ const now = Date.now();
 const ago = (minutes: number): string => new Date(now - minutes * MINUTE).toISOString();
 const author = { login: "octocat", type: "User" };
 
-const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>`;
+/** Somebody else's look, with all that a brand can say. */
+const HARBO: Brand = {
+    credit: false,
+    font: "../../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
+    icon: "icon.svg",
+    light: { accent: "#0b5d5e", background: "#fbf6ec", text: "#1d2b2a" },
+    logo: "logo.svg",
+    logoHasName: true,
+};
+const LOGO = {
+    data: {
+        hasCredit: true,
+        logo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>`,
+    },
+    files: {},
+};
 
 type Parts = [id: string, name: string, more?: { about?: string; group?: string }][];
 
@@ -151,12 +168,19 @@ const SCENES: Record<
     string,
     {
         answer?: ReturnType<typeof answer> & { suppliers?: PublicSupplier[] };
+        brand?: BrandFiles;
         comments?: CommentAnswer[];
         issues: IssueAnswer[];
         language?: Language;
         parts?: Parts;
     }
 > = {
+    brand: {
+        answer: answer({ models: "slow" }),
+        brand: await readBrand(HARBO, join(import.meta.dirname, "brand")),
+        comments: COMMENTS,
+        issues: [OPEN, ...PAST],
+    },
     down: { answer: answer({ documents: "down" }), issues: PAST },
     groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
     note: { answer: answer({}), issues: [{ ...OPEN, ...NOTE }, ...PAST] },
@@ -198,7 +222,7 @@ for (const [id, scene] of Object.entries(SCENES)) {
     const { files } = buildSite(
         page(id, scene.language ?? "en", scene.parts),
         { comments: scene.comments ?? [], issues: scene.issues },
-        { logo: LOGO, now, render },
+        { brand: scene.brand ?? LOGO, now, render },
     );
 
     await writeSite(join(out, id), join(import.meta.dirname, "../dist/page/assets"), {

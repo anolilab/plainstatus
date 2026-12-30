@@ -31,13 +31,15 @@
         -webkit-font-smoothing: antialiased;
     }
 
+    /* `brand.css` sets the accent. Without one a link has the colour of its text. */
     a:not(.no-underline) {
+        color: var(--color-accent, inherit);
         text-decoration: underline;
         text-underline-offset: 0.2em;
     }
 
     :focus-visible {
-        outline: 2px solid var(--color-ink);
+        outline: 2px solid var(--color-accent, var(--color-ink));
         outline-offset: 2px;
         border-radius: 6px;
     }

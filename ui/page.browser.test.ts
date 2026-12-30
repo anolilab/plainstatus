@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { PublicState } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
-import { dotFor } from "./dot.ts";
+import { signFor } from "./dot.ts";
 
 const ENGINES = { chromium, firefox, webkit };
 const ENGINE = (process.env["ENGINE"] ?? "chromium") as keyof typeof ENGINES;
@@ -39,6 +39,8 @@ afterAll(async () => {
     running.demo.kill();
 });
 
+/** Of the dot in the tab. */
+const COLOR_OF: Record<PublicState, string> = { down: "%23dc2626", planned: "%2371717a", slow: "%23ea8a00", unknown: "%2371717a", works: "%23059669" };
 const MESSAGES = /^Messages, /u;
 const BAD_DAY = /^Chats and account, .*: Down 18/u;
 const WHAT_WAS = /Down: 18.minutes.*Sign-in failed for some people/u;
@@ -59,6 +61,8 @@ describe("the page", () => {
         ["groups", 320, "light", "Preview (Files): slow.", "slow"],
         ["note", 390, "light", "Example works.", "works"],
         ["supplier", 390, "dark", "AI models: slow.", "slow"],
+        ["brand", 390, "light", "AI answers are slow.", "slow"],
+        ["brand", 1100, "dark", "AI answers are slow.", "slow"],
         ["new", 768, "light", "Example works.", "works"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
         // The longest words have the least room.
@@ -89,12 +93,8 @@ describe("the page", () => {
         await page.goto(`${DEMO}/${path.includes(".") ? path : `${path}/`}`);
         await page.getByRole("heading", { level: 1, name: title }).waitFor();
 
-        if (process.env["SHOTS"]) {
-            await page.screenshot({ fullPage: true, path: join(process.env["SHOTS"], `${path.replaceAll(/\W/gu, "-")}-${String(width)}-${colorScheme}.png`) });
-        }
-
         // The tab says the same.
-        await expect.poll(async () => await page.locator("link[rel=icon]").getAttribute("href")).toBe(dotFor(tone));
+        await expect.poll(async () => await page.locator("link[rel=icon]").getAttribute("href")).toContain(COLOR_OF[tone]);
         await expect.poll(async () => await page.title()).toContain(title);
 
         const { violations } = await new AxeBuilder({ page }).analyze();
@@ -103,6 +103,12 @@ describe("the page", () => {
         expect(await page.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
         expect(errors).toEqual([]);
         expect(strangers).toEqual([]);
+
+        // Last: in WebKit a picture brings a style of its own, which the page refuses, as it should.
+        if (process.env["SHOTS"]) {
+            await page.screenshot({ fullPage: true, path: join(process.env["SHOTS"], `${path.replaceAll(/\W/gu, "-")}-${String(width)}-${colorScheme}.png`) });
+        }
+
         await context.close();
     });
 
@@ -171,7 +177,7 @@ describe("the page", () => {
             checker.isAlive = false;
             await pass(page, 16);
             await expect.poll(async () => await page.title()).toContain("We cannot check Example right now.");
-            expect(await page.locator("link[rel=icon]").getAttribute("href")).toBe(dotFor("unknown"));
+            expect(await page.locator("link[rel=icon]").getAttribute("href")).toBe(signFor("unknown"));
             await context.close();
         });
 

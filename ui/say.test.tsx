@@ -229,14 +229,14 @@ describe("the built page", () => {
         expect(html).toContain("We found it.");
         expect(html.match(/<script/gu)).toHaveLength(2);
         expect(html).toContain("plainstatus</a>");
-        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } })).not.toContain("plainstatus</a>");
+        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } }).toLowerCase()).not.toContain("plainstatus");
         expect(html).toContain("connect-src 'self' https://checker.example;");
     });
 
     it("shows a logo with styles of its own as a picture, as the page allows none", () => {
         const withLogo = (logo: string): string => render({ builtAt: NOW, data: { ...data, logo } });
 
-        expect(withLogo("<svg><style>.a{fill:red}</style></svg>")).toContain('<img alt class="h-4 w-auto" src="data:image/svg+xml,%3Csvg');
+        expect(withLogo("<svg><style>.a{fill:red}</style></svg>")).toContain('<img alt class="h-4 flex-none w-auto" src="data:image/svg+xml,%3Csvg');
         expect(withLogo('<svg><path fill="currentColor"/></svg>')).toContain('<svg><path fill="currentColor"/></svg></span>');
     });
 

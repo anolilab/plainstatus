@@ -55,7 +55,7 @@ export const Subscribe = () => {
     return (
         <>
             <button
-                class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-edge px-3.5 font-medium whitespace-nowrap hover:bg-step"
+                class="inline-flex min-h-10 flex-none cursor-pointer items-center gap-2 rounded-lg border border-edge px-3.5 font-medium whitespace-nowrap hover:bg-step"
                 popovertarget="subscribe"
                 type="button"
             >
