@@ -142,6 +142,12 @@ describe("init", () => {
         expect(files.filter((file) => file.includes("dependabot") || file.includes("renovate"))).toEqual(expected);
     });
 
+    it("keeps Renovate from opening an issue of its own, as the issues are the posts", async () => {
+        await init(TEMPLATE, place.folder, "^1.2.3", { ...ANSWERS, updates: "renovate" });
+
+        expect(JSON.parse(await read("renovate.json"))).toHaveProperty("extends", expect.arrayContaining([":disableDependencyDashboard"]));
+    });
+
     it("changes nothing when a file is there already", async () => {
         await writeFile(join(place.folder, "worker.ts"), "mine");
 
