@@ -11,4 +11,4 @@
 
 # A known hole in what `eslint-plugin-html` brings along. The release stops at one.
 "overrides":
-    "domutils@<4.1.0": "^4.1.0"
+    "domutils@<4.1.0": "^4.1.2"
