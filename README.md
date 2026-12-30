@@ -59,7 +59,13 @@ In its first minutes the page says that it has no result yet. Cloudflare can tak
 
 `init` asks who tells you about them: Dependabot, which is built into GitHub, Renovate, or nobody. Once a week a pull request comes when there is something new. Merge it, and the page is built again. The checker follows if GitHub [deploys it for you](template/README.md#if-you-want), otherwise run `npm run deploy`.
 
-By hand: `npm install @anolilab/plainstatus@latest`, then `npm run deploy`, and push. `npm update` is not enough, as it does not go from 0.2 to 0.3.
+Most of a new version is in the package, but the workflows and the issue forms were copied into your repository. This brings all of it up to date, also when nobody tells you:
+
+```bash
+npx @anolilab/plainstatus@latest update
+```
+
+It wants your own changes saved in Git first, so `git diff` shows what it did, and `git restore` takes it back. A newer version of an action stays, and a file you removed stays away. It never writes to `status.config.ts`, `worker.ts` and `wrangler.jsonc`: when one of the last two needs a line, it says which.
 
 ## Also in plainstatus
 

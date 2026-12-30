@@ -48,6 +48,8 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
   never as an argument. `src/terminal.ts` holds everything it does to the computer.
 - **`template/` is what `init` writes**, and `pnpm example` uses it, so it cannot rot. `{{word}}` is a place to fill in, GitHub's `${{ … }}` is not. A file
   called `.gitignore` never gets into an npm package, so it is `gitignore` there.
+- **`update` writes only what `init` copied** (`src/update.ts`): the workflows and the issue forms. All else in the folder is the owner's, so it only says what
+  is missing. A change to `template/worker.ts` or `template/wrangler.jsonc` that old pages need too must be one it can tell them.
 - **A secret is never logged**, a webhook's address included: `fetch` puts it into its errors. The log shows an error's message only, not what is inside.
 - **Every word stands in `messages/<language>.json`**, never in the code. `pnpm texts` turns the files into functions (`src/paraglide`, not in Git), and
   so do `install`, `build` and `test`. A visitor can switch the language: what the owner wrote stays, and carries its own `lang` (`useOwnLanguage`). The page loads its own language only, so nothing in `ui/` but `server.tsx` may import `TEXTS`.
