@@ -2,16 +2,14 @@ import type { ComponentChildren } from "preact";
 
 import type { PageData, Post } from "../src/page.ts";
 import { isOver, minutesOf } from "../src/page.ts";
-import type { Day, PublicStatus } from "../src/rules.ts";
+import type { PublicStatus } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
+import { Bars, DAYS, SHORT } from "./bars.tsx";
 import type { Clock } from "./clock.ts";
 import { Prose } from "./prose.tsx";
 import type { Answer, Tone } from "./say.ts";
 import { say } from "./say.ts";
-
-const DAYS = 90;
-const SHORT = 30;
-const DAY = 24 * 60 * 60_000;
+import { Subscribe } from "./subscribe.tsx";
 
 const TONES: Record<Tone, string> = { down: "text-bad", planned: "text-quiet", slow: "text-warn", unknown: "text-quiet", works: "text-ok" };
 
@@ -32,12 +30,12 @@ const Sign = ({ children, tone }: { children: ComponentChildren; tone: Tone }) =
         >
             {SIGNS[tone]}
         </svg>
-        {children}
+        <span>{children}</span>
     </span>
 );
 
-const Time = ({ children, value }: { children: ComponentChildren; value: string }) => (
-    <time class="tabular-nums" dateTime={value}>
+const Time = ({ children, clock, value }: { children: ComponentChildren; clock: Clock; value: string }) => (
+    <time class="tabular-nums" dateTime={value} title={clock.full(value)}>
         {children}
     </time>
 );
@@ -56,86 +54,47 @@ const Header = ({ data }: { data: PageData }) => {
                     {data.name} <span class="font-normal text-quiet">{texts.status}</span>
                 </span>
             </a>
-            <a
-                class="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-edge px-3.5 font-medium no-underline hover:bg-step"
-                href="./feed.xml"
-            >
-                <svg aria-hidden="true" class="size-4 flex-none fill-none stroke-current stroke-[1.7] [stroke-linecap:round]" viewBox="0 0 16 16">
-                    <path d="M3 8.2A4.8 4.8 0 0 1 7.8 13M3 3.6A9.4 9.4 0 0 1 12.4 13M3.4 12.6h.1" />
-                </svg>
-                <span class="max-[22rem]:hidden">{texts.feed}</span>
-                <span class="min-[22.01rem]:hidden">{texts.feedShort}</span>
-            </a>
+            <Subscribe data={data} />
         </header>
     );
 };
 
 const Say = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data: PageData; now: number }) => {
+    const texts = TEXTS[data.language];
     const said = say(data, answer, clock, now);
+    const isBadNow = said.tone === "down" || said.tone === "slow";
 
     return (
-        <section aria-live="polite" class="pt-11 pb-9">
+        <section class="pt-11 pb-9">
             {said.since !== undefined && (
                 <div class="mb-3">
                     <Sign tone={said.tone}>
-                        {TEXTS[data.language].since} <Time value={said.since}>{clock.moment(said.since)}</Time>
+                        {texts.since}{" "}
+                        <Time clock={clock} value={said.since}>
+                            {clock.moment(said.since)}
+                        </Time>
+                        {isBadNow && `, ${texts.duration(Math.max(1, Math.round((now - Date.parse(said.since)) / 60_000)))}`}
                     </Sign>
                 </div>
             )}
-            <h1 class="max-w-[12ch] text-[clamp(2.5rem,8.4vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance break-words">
+            {/* Only this is read out when it changes: the minutes beside it change all the time. */}
+            <h1
+                aria-live="polite"
+                class="max-w-[12ch] text-[clamp(2.5rem,8.4vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance break-words"
+            >
                 {said.title}
             </h1>
             {said.text !== undefined && <Prose class="mt-[18px] max-w-[54ch] text-[1.0625rem] text-pretty" text={said.text} />}
             {said.detail !== undefined && said.detail !== "" && <p class="mt-2 text-[0.9375rem] text-quiet">{said.detail}</p>}
+            {data.contact !== undefined && said.tone === "works" && (
+                <p class="mt-2 text-[0.9375rem]">
+                    <a href={data.contact}>{texts.contact}</a>
+                </p>
+            )}
             <noscript>
-                <p class="mt-2 text-[0.9375rem] text-quiet">{TEXTS[data.language].noScript}</p>
+                <p class="mt-2 text-[0.9375rem] text-quiet">{texts.noScript}</p>
             </noscript>
         </section>
-    );
-};
-
-/** Grows with the length, but even one minute can be seen. */
-const heightOf = (minutes: number): string => `${String(Math.round(Math.max(35, Math.min(1, Math.sqrt(minutes / 1440)) * 100)))}%`;
-
-const Bars = ({ clock, data, days, name, now }: { clock: Clock; data: PageData; days: Day[]; name: string; now: number }) => {
-    const texts = TEXTS[data.language];
-    const checked = new Map(days.map((day) => [day.day, day]));
-    const shown = Array.from({ length: DAYS }, (_, index) => new Date(now - (DAYS - 1 - index) * DAY).toISOString().slice(0, 10));
-    const describe = ({ day, down, slow }: Day): string => {
-        const date = clock.day(`${day}T12:00:00Z`);
-
-        return [
-            ...(down > 0 ? [texts.barDay(date, "down", texts.duration(down))] : []),
-            ...(slow > 0 ? [texts.barDay(date, "slow", texts.duration(slow))] : []),
-        ].join(", ");
-    };
-    const problems = days.filter(({ down, slow }) => down + slow > 0);
-
-    return (
-        <div
-            aria-hidden={days.length === 0}
-            aria-label={problems.length === 0 ? texts.barLabel(name, days.length) : `${name}: ${problems.map((day) => describe(day)).join("; ")}`}
-            class="mt-2.5 flex h-[26px] items-end gap-0.5"
-            role="img"
-        >
-            {shown.map((date, index) => {
-                const day = checked.get(date);
-                const bad = day ? day.down + day.slow : 0;
-
-                return (
-                    <i
-                        // A day that was not checked is a thin line, never a good day.
-                        class={`flex-1 overflow-hidden rounded-[1px] bg-bar ${day ? "relative h-full" : "h-[3px]"} ${index < DAYS - SHORT ? "max-[30rem]:hidden" : ""}`}
-                        key={date}
-                        title={day && bad > 0 ? describe(day) : undefined}
-                    >
-                        {day && bad > 0 && (
-                            <i class={`absolute inset-x-0 bottom-0 ${day.down > 0 ? "bg-bad-fill" : "bg-warn-fill"}`} style={{ height: heightOf(bad) }} />
-                        )}
-                    </i>
-                );
-            })}
-        </div>
     );
 };
 
@@ -156,7 +115,7 @@ const Parts = ({ clock, data, isAsking, now, status }: { clock: Clock; data: Pag
                                 {isAsking ? <span class="text-quiet">…</span> : <Sign tone={state}>{texts.states[state]}</Sign>}
                             </div>
                             {/* Room for them while it asks. Without an answer there is nothing to draw. */}
-                            {(isAsking || status) && <Bars clock={clock} data={data} days={part?.days ?? []} name={name} now={now} />}
+                            {(isAsking || status) && <Bars clock={clock} data={data} days={part?.days ?? []} name={name} now={now} part={id} />}
                         </li>
                     );
                 })}
@@ -179,13 +138,13 @@ const When = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: n
     if (post.kind === "planned" && !isOver(post, now)) {
         return (
             <>
-                <Time value={post.startsAt}>{`${clock.day(post.startsAt)}, ${clock.time(post.startsAt)}`}</Time>
+                <Time clock={clock} value={post.startsAt}>{`${clock.day(post.startsAt)}, ${clock.time(post.startsAt)}`}</Time>
                 {post.endsAt === null ? (
                     `. ${texts.endUnknown}`
                 ) : (
                     <>
                         {` ${texts.to} `}
-                        <Time value={post.endsAt}>
+                        <Time clock={clock} value={post.endsAt}>
                             {clock.day(post.endsAt) === clock.day(post.startsAt)
                                 ? clock.time(post.endsAt)
                                 : `${clock.day(post.endsAt)}, ${clock.time(post.endsAt)}`}
@@ -199,7 +158,9 @@ const When = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: n
 
     return (
         <>
-            <Time value={post.startsAt}>{clock.day(post.startsAt)}</Time>
+            <Time clock={clock} value={post.startsAt}>
+                {clock.day(post.startsAt)}
+            </Time>
             {`, ${isOver(post, now) ? texts.duration(minutesOf(post, now)) : texts.stillOpen}`}
         </>
     );
@@ -207,16 +168,27 @@ const When = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: n
 
 const PostView = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: number; post: Post }) => (
     <article class="border-b border-line py-[18px] last:border-0 last:pb-0" id={`post-${String(post.number)}`}>
-        <h3 class="inline font-semibold break-words">{post.title}</h3>{" "}
+        <h3 class="inline font-semibold break-words">
+            <a class="no-underline hover:underline" href={`#post-${String(post.number)}`}>
+                {post.title}
+            </a>
+        </h3>{" "}
         <span class="text-sm text-quiet">
             <When clock={clock} data={data} now={now} post={post} />
+            {post.parts.length > 0 &&
+                ` · ${data.parts
+                    .filter(({ id }) => post.parts.includes(id))
+                    .map(({ name }) => name)
+                    .join(", ")}`}
         </span>
         {post.updates.map(({ at, text }) => (
             <Prose
                 before={
                     post.updates.length > 1 && (
                         <span class="text-sm text-quiet">
-                            <Time value={at}>{clock.moment(at)}</Time>{" "}
+                            <Time clock={clock} value={at}>
+                                {clock.moment(at)}
+                            </Time>{" "}
                         </span>
                     )
                 }
@@ -292,7 +264,11 @@ export const Page = ({ answer, clock, data, now }: { answer: Answer; clock: Cloc
                         {texts.checked}{" "}
                         {typeof status?.checkedAt === "string" && (
                             <>
-                                {texts.lastCheck} <Time value={status.checkedAt}>{clock.moment(status.checkedAt)}</Time> {clock.zone}.
+                                {texts.lastCheck}{" "}
+                                <Time clock={clock} value={status.checkedAt}>
+                                    {clock.moment(status.checkedAt)}
+                                </Time>{" "}
+                                {clock.zone}.
                             </>
                         )}
                     </span>

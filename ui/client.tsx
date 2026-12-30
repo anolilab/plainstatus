@@ -8,6 +8,7 @@ import type { PageData } from "../src/page.ts";
 import type { PublicStatus } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
 import { createClock } from "./clock.ts";
+import { dotFor } from "./dot.ts";
 import { Page } from "./page.tsx";
 import type { Answer } from "./say.ts";
 import { freshen, say } from "./say.ts";
@@ -82,9 +83,14 @@ const Live = ({ builtAt, data }: { builtAt: number; data: PageData }) => {
     const fresh = freshen(answer, now);
 
     useEffect(() => {
-        if (fresh !== "asking" && data.view === "now") {
-            document.title = `${say(data, fresh, clock, now).title} ${data.name} ${TEXTS[data.language].status}`;
+        if (fresh === "asking" || data.view !== "now") {
+            return;
         }
+
+        const { title, tone } = say(data, fresh, clock, now);
+
+        document.title = `${title} ${data.name} ${TEXTS[data.language].status}`;
+        document.querySelector("link[rel=icon]")?.setAttribute("href", dotFor(tone));
     });
 
     return <Page answer={fresh} clock={clock} data={data} now={now} />;

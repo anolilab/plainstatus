@@ -20,6 +20,8 @@ page: Preact, Tailwind, `say.ts` for the big sentence.
 - **The page asks one address, the checker's, and says so in its content policy.** Never GitHub: that allows 60 calls an hour for a whole office.
 - **An old "works" is never shown.** After ten minutes without a check the page says that it cannot check. "All else works" is said only when it is true.
 - **The first render in the browser equals the built HTML** (`builtAt`, the page's zone). The visitor's clock comes after.
+- **Only the big sentence is read out when it changes** (`aria-live`). Minutes count beside it, and would be read each time.
+- **A day with a problem is a button**, every other day answers to a pointer only: 90 stops a part would lock the keyboard in.
 - **File names without a hash**: a page that a browser kept must still find its style.
 - **At most 50 calls to the outside a run** (`CALLS`): a new kind of call changes that sum.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.

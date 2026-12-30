@@ -22,6 +22,8 @@ export interface Post {
 export interface PageData {
     /** Where the checker answers. */
     answer: string;
+    /** Where visitors tell what the checks do not see. */
+    contact?: string;
     hasArchive: boolean;
     home?: string;
     language: Language;
@@ -31,6 +33,8 @@ export interface PageData {
     parts: { id: string; name: string; problem?: string }[];
     posts: Post[];
     timeZone: string;
+    /** The page's own address, with a slash at its end. */
+    url: string;
     view: "archive" | "now";
 }
 

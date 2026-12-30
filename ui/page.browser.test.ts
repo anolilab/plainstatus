@@ -27,6 +27,8 @@ afterAll(async () => {
     running.demo.kill();
 });
 
+const BAD_DAY = /^Chats and account, .*: Down 18/u;
+const WHAT_WAS = /Down: 18.minutes.*Sign-in failed for some people/u;
 const NOTHING_LOADED_FROM = /^(?!http:\/\/localhost:4321\/)/u;
 
 describe("the page", () => {
@@ -71,12 +73,94 @@ describe("the page", () => {
             await page.screenshot({ fullPage: true, path: join(process.env["SHOTS"], `${path.replaceAll(/\W/gu, "-")}-${String(width)}-${colorScheme}.png`) });
         }
 
+        expect(await page.locator("link[rel=icon]").getAttribute("href")).toContain("data:image/svg");
+
         const { violations } = await new AxeBuilder({ page }).analyze();
 
         expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html ?? ""}`)).toEqual([]);
         expect(await page.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
         expect(errors).toEqual([]);
         expect(strangers).toEqual([]);
+        await context.close();
+    });
+
+    describe("a day in the bars", () => {
+        const openPage = async (options: Parameters<Browser["newContext"]>[0] = {}) => {
+            const context = await running.browser.newContext({ timezoneId: "UTC", viewport: { height: 900, width: 1100 }, ...options });
+            const page = await context.newPage();
+
+            await page.goto(`${DEMO}/slow/`);
+
+            return { card: page.locator("[data-card]"), context, day: page.getByRole("button", { name: BAD_DAY }), page };
+        };
+
+        it("tells what was, for the mouse, and leads to the post", async () => {
+            const { card, context, day, page } = await openPage();
+
+            await day.hover();
+            expect(await card.textContent()).toMatch(WHAT_WAS);
+
+            if (process.env["SHOTS"]) {
+                await page.screenshot({ path: join(process.env["SHOTS"], "day-1100.png") });
+            }
+
+            await card.getByRole("link").click();
+            expect(page.url()).toContain("#post-3");
+
+            await page.mouse.move(5, 5);
+            expect(await card.count()).toBe(0);
+            await context.close();
+        });
+
+        it("opens and closes with the keyboard", async () => {
+            const { card, context, day, page } = await openPage();
+
+            await day.focus();
+            await page.keyboard.press("Enter");
+            expect(await day.getAttribute("aria-expanded")).toBe("true");
+            await page.keyboard.press("Tab");
+            expect(await card.locator("a:focus").count()).toBe(1);
+            await page.keyboard.press("Escape");
+            expect(await card.count()).toBe(0);
+            await context.close();
+        });
+
+        it("is found by a finger that lands beside it, and stays on the screen", async () => {
+            const { card, context, day, page } = await openPage({ hasTouch: true, viewport: { height: 800, width: 320 } });
+            const box = await day.boundingBox();
+
+            await page.touchscreen.tap((box?.x ?? 0) - 12, (box?.y ?? 0) + 10);
+            expect(await card.textContent()).toContain("Down: 18");
+            expect(await page.evaluate("document.documentElement.scrollWidth - innerWidth")).toBeLessThanOrEqual(0);
+
+            if (process.env["SHOTS"]) {
+                await page.screenshot({ path: join(process.env["SHOTS"], "day-320.png") });
+            }
+
+            await page.touchscreen.tap(160, 60);
+            expect(await card.count()).toBe(0);
+            await context.close();
+        });
+    });
+
+    it("says what to do with the feed, and copies its address", async () => {
+        const context = await running.browser.newContext({ permissions: ["clipboard-read", "clipboard-write"], viewport: { height: 800, width: 390 } });
+        const page = await context.newPage();
+
+        await page.goto(`${DEMO}/works/`);
+        await page.getByRole("button", { name: "Follow the feed" }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Copy" }).first().click();
+
+        expect(await page.evaluate("navigator.clipboard.readText()")).toBe(`${DEMO}/works/feed.xml`);
+        expect(await page.getByRole("dialog").getByText("Copied").isVisible()).toBe(true);
+        expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+
+        if (process.env["SHOTS"]) {
+            await page.screenshot({ path: join(process.env["SHOTS"], "feed-390.png") });
+        }
+
+        await page.keyboard.press("Escape");
+        expect(await page.getByRole("dialog").isVisible()).toBe(false);
         await context.close();
     });
 

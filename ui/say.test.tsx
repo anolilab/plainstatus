@@ -24,6 +24,7 @@ const data: PageData = {
     ],
     posts: [],
     timeZone: "UTC",
+    url: "https://status.example/",
     view: "now",
 };
 const post = (over: Partial<Post> = {}): Post => {

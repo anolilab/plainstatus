@@ -24,6 +24,7 @@ export const buildSite = (
     const recent = posts.filter((post) => isRecent(post));
     const data: Omit<PageData, "posts" | "view"> = {
         answer: new URL(`${page.id}.json`, page.checker.endsWith("/") ? page.checker : `${page.checker}/`).href,
+        contact: page.contact,
         hasArchive: recent.length < posts.length,
         home: page.home,
         language: page.language ?? "en",
@@ -34,6 +35,7 @@ export const buildSite = (
             return { id, name, problem };
         }),
         timeZone: page.timeZone ?? "UTC",
+        url: page.url.endsWith("/") ? page.url : `${page.url}/`,
     };
 
     return {
