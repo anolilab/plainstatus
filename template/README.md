@@ -23,6 +23,8 @@ npm install
 npm run setup
 ```
 
+For its first three minutes the page says that it cannot check: it believes nothing before three checks in a row.
+
 It deploys the checker to Cloudflare, puts this folder on GitHub, switches the page on, and makes the App that opens posts by itself. It asks before
 anything is public, and looks at each step whether it is done: when something goes wrong, repair it and run it again.
 

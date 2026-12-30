@@ -48,6 +48,8 @@ npx @anolilab/plainstatus init
 
 It asks two questions, and Enter is enough for the others. Then it puts everything online: the checker on Cloudflare, the page on GitHub Pages, and, with two clicks in your browser, a GitHub App that opens the posts. It asks before anything goes to GitHub. When a step goes wrong, repair it and run `npm run setup`: it goes on from there.
 
+For its first three minutes the page says that it cannot check. It believes nothing before three checks in a row.
+
 <picture>
     <source media="(max-width: 543px)" srcset="docs/images/setup-narrow.svg" />
     <img src="docs/images/setup.svg" width="100%" alt="A terminal. The command asks for the name and the address of the product, deploys the checker, creates the repository, installs the App, and says where the page is." />
