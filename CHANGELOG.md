@@ -1,3 +1,9 @@
+## [0.2.0](https://github.com/anolilab/plainstatus/compare/v0.1.3...v0.2.0) (2026-12-30)
+
+### Features
+
+* the footer has a shade of its own, and the name again ([#33](https://github.com/anolilab/plainstatus/issues/33)) ([e2d2fb6](https://github.com/anolilab/plainstatus/commit/e2d2fb6f2050d2c7b615be2c3acd2192e54317eb))
+
 ## [0.1.3](https://github.com/anolilab/plainstatus/compare/v0.1.2...v0.1.3) (2026-12-30)
 
 ### Bug Fixes
