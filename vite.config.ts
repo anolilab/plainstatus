@@ -12,10 +12,16 @@ export default defineConfig(({ isSsrBuild }) => {
                   // No hash in the names: a page a browser kept must still find its style after an update.
                   assetsInlineLimit: 0,
                   cssCodeSplit: false,
+                  // `server.tsx` names the language's file in the page's head.
+                  modulePreload: false,
                   outDir: "dist/page/assets",
                   rolldownOptions: {
                       input: "ui/client.tsx",
-                      output: { assetFileNames: (asset) => (asset.names[0]?.endsWith(".css") ? "page.css" : "[name][extname]"), entryFileNames: "page.js" },
+                      output: {
+                          assetFileNames: (asset) => (asset.names[0]?.endsWith(".css") ? "page.css" : "[name][extname]"),
+                          chunkFileNames: "[name].js",
+                          entryFileNames: "page.js",
+                      },
                   },
               },
         plugins: [preact(), tailwindcss()],

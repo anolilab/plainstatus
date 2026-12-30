@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { Built } from "../src/page.ts";
 import type { PublicStatus } from "../src/rules.ts";
-import { TEXTS } from "../src/texts.ts";
+import type { Texts } from "../src/texts.ts";
 import type { Clock } from "./clock.ts";
 import { createClock } from "./clock.ts";
 import { dotFor } from "./dot.ts";
@@ -43,13 +43,13 @@ const useVisitor = ({ builtAt, data }: Built): { clock: Clock; now: number; setN
     return { clock: createClock(data.language, zone, now), now, setNow };
 };
 
-const LiveArchive = ({ built }: { built: Built }) => {
+const LiveArchive = ({ built, texts }: { built: Built; texts: Texts }) => {
     const { clock, now } = useVisitor(built);
 
-    return <ArchivePage clock={clock} data={built.data} now={now} />;
+    return <ArchivePage clock={clock} data={built.data} now={now} texts={texts} />;
 };
 
-const LiveStatus = ({ built }: { built: Built }) => {
+const LiveStatus = ({ built, texts }: { built: Built; texts: Texts }) => {
     const [{ data }, setBuilt] = useState(built);
     const [answer, setAnswer] = useState<Answer>("asking");
     const heardAt = useRef(0);
@@ -131,13 +131,13 @@ const LiveStatus = ({ built }: { built: Built }) => {
             return;
         }
 
-        const { title, tone } = say(data, fresh, clock, now);
+        const { title, tone } = say(fresh, { clock, data, now, texts });
 
-        document.title = `${title} ${data.name} ${TEXTS[data.language].status}`;
+        document.title = `${title} ${data.name} ${texts.status()}`;
         document.querySelector("link[rel=icon]")?.setAttribute("href", dotFor(tone));
     });
 
-    return <StatusPage answer={fresh} clock={clock} data={data} now={now} />;
+    return <StatusPage answer={fresh} clock={clock} data={data} now={now} texts={texts} />;
 };
 
 const root = document.querySelector("#page");
@@ -145,6 +145,8 @@ const source = document.querySelector("#data")?.textContent;
 
 if (root && source) {
     const built = JSON.parse(source) as Built;
+    // A file for each language, so nobody loads the others.
+    const texts = (await import(`../src/paraglide/messages/${built.data.language}.js`)) as Texts;
 
-    hydrate(built.data.view === "archive" ? <LiveArchive built={built} /> : <LiveStatus built={built} />, root);
+    hydrate(built.data.view === "archive" ? <LiveArchive built={built} texts={texts} /> : <LiveStatus built={built} texts={texts} />, root);
 }

@@ -2,6 +2,7 @@
 import type { ResolvedPage } from "./config.ts";
 import { escapeMarkup } from "./escape.ts";
 import { readableTime } from "./incident-text.ts";
+import { durationIn } from "./locale.ts";
 import type { Post } from "./page.ts";
 import { isCalledOff, isOver, minutesOf } from "./page.ts";
 import { TEXTS } from "./texts.ts";
@@ -27,14 +28,14 @@ const whenOf = (page: ResolvedPage, post: Post, now: number): string => {
     const time = (at: string): string => readableTime(page, Date.parse(at));
 
     if (isCalledOff(post)) {
-        return `${time(post.startsAt)}, ${texts.calledOff}.`;
+        return `${time(post.startsAt)}, ${texts.called_off()}.`;
     }
 
     if (post.kind === "planned") {
-        return post.endsAt === null ? `${time(post.startsAt)}. ${texts.endUnknown}` : `${time(post.startsAt)} ${texts.to} ${time(post.endsAt)}.`;
+        return post.endsAt === null ? `${time(post.startsAt)}. ${texts.end_unknown()}` : `${time(post.startsAt)} ${texts.to()} ${time(post.endsAt)}.`;
     }
 
-    return `${time(post.startsAt)}, ${isOver(post, now) ? texts.duration(minutesOf(post, now)) : texts.stillOpen}.`;
+    return `${time(post.startsAt)}, ${isOver(post, now) ? durationIn(page.language, minutesOf(post, now)) : texts.still_open()}.`;
 };
 
 /** Links lead to the archive: it holds every post for ever, the first page only the last 90 days. */
@@ -49,7 +50,7 @@ export const feedOf = (page: ResolvedPage, posts: Post[], now: number): string =
 
     return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${page.language}">
-  <title>${escape(`${page.name} ${texts.status}`)}</title>
+  <title>${escape(`${page.name} ${texts.status()}`)}</title>
   <id>${escape(page.url)}</id>
   <link href="${escape(page.url)}"/>
   <link rel="self" type="application/atom+xml" href="${escape(`${page.url}feed.xml`)}"/>

@@ -6,7 +6,7 @@ import type { PublicState } from "../src/rules.ts";
 import { Bars, SHORT } from "./bars.tsx";
 import { Chevron } from "./chevron.tsx";
 import type { LivePart } from "./live.ts";
-import { useShow } from "./show.ts";
+import { stateWord, useShow } from "./show.ts";
 import { Sign } from "./sign.tsx";
 
 /** `asking`: not known yet. `none`: there was no answer, so there are no days to draw. */
@@ -31,7 +31,7 @@ const Part = ({ isInGroup = false, part, phase }: { isInGroup?: boolean; part: L
             <div class={`${LINE} ${inset}`}>
                 <span class="min-w-0 font-medium wrap-anywhere">{part.name}</span>
                 <Mark phase={phase} state={part.state}>
-                    {texts.states[part.state]}
+                    {stateWord(texts, part.state)}
                 </Mark>
             </div>
             {part.about !== undefined && <p class={`max-w-[62ch] text-[0.8125rem] leading-[1.45] text-pretty text-quiet ${inset}`}>{part.about}</p>}
@@ -77,7 +77,7 @@ const Group = ({ name, parts, phase }: { name: string; parts: LivePart[]; phase:
                         <Chevron class="ms-1.5 inline-block align-[-0.2em] group-open:rotate-180" />
                     </span>
                     <Mark phase={phase} state={worst}>
-                        {count === states.length ? texts.states[worst] : texts.someOf(count, states.length, texts.states[worst])}
+                        {count === states.length ? stateWord(texts, worst) : texts.some_of({ all: states.length, count, state: stateWord(texts, worst) })}
                     </Mark>
                 </summary>
                 <ul class="[&>li:first-child]:pt-2 [&>li:last-child]:pb-0">
@@ -119,10 +119,10 @@ export const Parts = ({ parts, phase }: { parts: LivePart[]; phase: Phase }) => 
             </ul>
             {phase !== "none" && (
                 <div class="flex justify-between gap-3 pb-[26px] text-[0.8125rem] text-quiet">
-                    <span class="whitespace-nowrap max-[30rem]:hidden">{texts.daysAgo(DAYS_SHOWN)}</span>
-                    <span class="whitespace-nowrap min-[30.01rem]:hidden">{texts.daysAgo(SHORT)}</span>
-                    <span class="text-center">{texts.colouredDay}</span>
-                    <span>{texts.startedToday}</span>
+                    <span class="whitespace-nowrap max-[30rem]:hidden">{texts.days_ago({ days: DAYS_SHOWN })}</span>
+                    <span class="whitespace-nowrap min-[30.01rem]:hidden">{texts.days_ago({ days: SHORT })}</span>
+                    <span class="text-center">{texts.coloured_day()}</span>
+                    <span>{texts.started_today()}</span>
                 </div>
             )}
         </section>

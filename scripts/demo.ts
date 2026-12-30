@@ -14,6 +14,8 @@ import type { ResolvedPage } from "../src/config.ts";
 import { http, resolvePage } from "../src/config.ts";
 import type { CommentAnswer, IssueAnswer } from "../src/github.ts";
 import type { PublicState } from "../src/rules.ts";
+import type { Language } from "../src/texts.ts";
+import { TEXTS } from "../src/texts.ts";
 
 /** Another one for each browser, so that their tests can run at the same time. */
 const PORT = Number(process.env["PORT"] ?? 4321);
@@ -49,7 +51,7 @@ const MANY: Parts = [
     ["billing", "Payments and invoices"],
 ];
 
-const page = (id: string, language: "de" | "en", parts = PARTS): ResolvedPage & { answer: string } => {
+const page = (id: string, language: Language, parts = PARTS): ResolvedPage & { answer: string } => {
     const address = `http://localhost:${String(PORT)}/${id}/`;
     const resolved = resolvePage({
         checker: address,
@@ -141,18 +143,25 @@ const answer = (states: States, { checkedAt = ago(0), days = 90, from = PARTS }:
     })),
 });
 
-const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: CommentAnswer[]; issues: IssueAnswer[]; language?: "de" | "en"; parts?: Parts }> =
-    {
-        down: { answer: answer({ documents: "down" }), issues: PAST },
-        german: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST], language: "de" },
-        groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
-        new: { answer: answer({}, { days: 5 }), issues: [] },
-        planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },
-        silent: { issues: PAST },
-        slow: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST] },
-        unknown: { answer: answer({ search: "unknown" }), issues: PAST },
-        works: { answer: answer({}), issues: [work(-2 * day, -2 * day - 60), ...PAST] },
-    };
+const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: CommentAnswer[]; issues: IssueAnswer[]; language?: Language; parts?: Parts }> = {
+    down: { answer: answer({ documents: "down" }), issues: PAST },
+    groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
+    new: { answer: answer({}, { days: 5 }), issues: [] },
+    planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },
+    silent: { issues: PAST },
+    slow: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST] },
+    unknown: { answer: answer({ search: "unknown" }), issues: PAST },
+    works: { answer: answer({}), issues: [work(-2 * day, -2 * day - 60), ...PAST] },
+    // Every language there is, with most of what a page can say.
+    ...Object.fromEntries(
+        (Object.keys(TEXTS) as Language[])
+            .filter((language) => language !== "en")
+            .map((language) => [
+                language,
+                { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [work(-2 * day, -2 * day - 60), OPEN, ...PAST], language },
+            ]),
+    ),
+};
 
 const TYPES: Record<string, string> = {
     ".css": "text/css",

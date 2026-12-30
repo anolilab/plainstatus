@@ -3,7 +3,7 @@ import { createConfig } from "@anolilab/eslint-config";
 /** @type {import("@anolilab/eslint-config").PromiseFlatConfigComposer} */
 export default createConfig(
     {
-        ignores: ["./eslint.config.js", "./.eslint.cache.json", "./dist/**", "./template/**", "./.example/**", "./.wrangler/**"],
+        ignores: ["./eslint.config.js", "./.eslint.cache.json", "./dist/**", "./template/**", "./src/paraglide/**", "./.example/**", "./.wrangler/**"],
         css: false,
         playwright: false,
         pnpm: false,
