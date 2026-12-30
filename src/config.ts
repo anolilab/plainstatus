@@ -48,6 +48,8 @@ export interface PageConfig {
     checker?: string;
     /** An address or `mailto:` for people for whom something does not work although the page says it does. */
     contact?: string;
+    /** The line "Powered by plainstatus" at the bottom. Default: true. */
+    credit?: boolean;
     /** The address of the product, for the link at the bottom. */
     home?: string;
     /** The checker answers `/<id>.json`. */

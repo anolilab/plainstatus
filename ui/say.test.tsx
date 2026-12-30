@@ -15,6 +15,7 @@ const clock = createClock("en", "UTC", NOW);
 const data: PageData = {
     answer: "https://checker.example/example.json",
     hasArchive: false,
+    hasCredit: true,
     language: "en",
     name: "Example",
     parts: [
@@ -132,6 +133,8 @@ describe("the built page", () => {
 
         expect(html).toContain("We found it.");
         expect(html.match(/<script/gu)).toHaveLength(2);
+        expect(html).toContain("plainstatus</a>");
+        expect(render({ ...data, hasCredit: false }, NOW)).not.toContain("plainstatus</a>");
         expect(html).toContain("connect-src https://checker.example;");
     });
 });

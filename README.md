@@ -21,8 +21,8 @@ import { custom, definePage, http, secret, worker } from "@anolilab/plainstatus"
 export default definePage({
     authors: ["octocat"], // nobody else's issues and comments are published
     checker: "https://example-status.you.workers.dev", // where worker.ts runs
-    id: "example",
     contact: "mailto:help@example.com", // "Something does not work for you? Tell us."
+    id: "example",
     language: "en", // or "de"
     name: "Example",
     parts: [
@@ -59,6 +59,7 @@ It answers `GET /example.json`: state words, times and minutes per day. Never an
 - The posts are in the HTML, so the page says something before any script runs. The script (14 KB) then asks your checker each minute, and nobody else.
 - Tap, point at or tab to a day to see what was wrong and for how long, with a link to the post.
 - No cookies, nothing from other servers. GitHub sees the visitor's address, as for every page it hosts: say so in your privacy page.
+- At the bottom it says "Powered by plainstatus". `credit: false` takes that away.
 - See every state on your computer: `pnpm demo`.
 
 ## Posts

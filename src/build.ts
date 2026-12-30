@@ -26,6 +26,7 @@ export const buildSite = (
         answer: new URL(`${page.id}.json`, page.checker.endsWith("/") ? page.checker : `${page.checker}/`).href,
         contact: page.contact,
         hasArchive: recent.length < posts.length,
+        hasCredit: page.credit ?? true,
         home: page.home,
         language: page.language ?? "en",
         logo,

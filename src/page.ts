@@ -25,6 +25,8 @@ export interface PageData {
     /** Where visitors tell what the checks do not see. */
     contact?: string;
     hasArchive: boolean;
+    /** Whether the page names what it was made with. */
+    hasCredit: boolean;
     home?: string;
     language: Language;
     /** The product's own SVG. */

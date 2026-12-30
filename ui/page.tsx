@@ -6,6 +6,7 @@ import type { PublicStatus } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
 import { Bars, DAYS, SHORT } from "./bars.tsx";
 import type { Clock } from "./clock.ts";
+import { Credit } from "./credit.tsx";
 import { Prose } from "./prose.tsx";
 import type { Answer, Tone } from "./say.ts";
 import { say } from "./say.ts";
@@ -256,24 +257,27 @@ export const Page = ({ answer, clock, data, now }: { answer: Answer; clock: Cloc
                     </>
                 )}
             </main>
-            <footer class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
-                {data.view === "archive" ? (
-                    <a href="./">{texts.back}</a>
-                ) : (
-                    <span>
-                        {texts.checked}{" "}
-                        {typeof status?.checkedAt === "string" && (
-                            <>
-                                {texts.lastCheck}{" "}
-                                <Time clock={clock} value={status.checkedAt}>
-                                    {clock.moment(status.checkedAt)}
-                                </Time>{" "}
-                                {clock.zone}.
-                            </>
-                        )}
-                    </span>
-                )}
-                {data.home !== undefined && <a href={data.home}>{texts.open(data.name)}</a>}
+            <footer>
+                <div class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
+                    {data.view === "archive" ? (
+                        <a href="./">{texts.back}</a>
+                    ) : (
+                        <span>
+                            {texts.checked}{" "}
+                            {typeof status?.checkedAt === "string" && (
+                                <>
+                                    {texts.lastCheck}{" "}
+                                    <Time clock={clock} value={status.checkedAt}>
+                                        {clock.moment(status.checkedAt)}
+                                    </Time>{" "}
+                                    {clock.zone}.
+                                </>
+                            )}
+                        </span>
+                    )}
+                    {data.home !== undefined && <a href={data.home}>{texts.open(data.name)}</a>}
+                </div>
+                {data.hasCredit && <Credit language={data.language} />}
             </footer>
         </div>
     );
