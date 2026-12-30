@@ -138,11 +138,13 @@ export interface PageState {
     parts: Part[];
     /** The planned work that was last read. */
     planned: Planned[];
+    /** The parts that reported themselves in the last minute's configuration. */
+    reporting: string[];
     /** The names of the suppliers that reported a problem of their own in this minute. */
     suppliers: string[];
 }
 
-export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], suppliers: [] };
+export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], suppliers: [] };
 
 export const shouldTell = ({ endedAt, message }: Incident): boolean => (message === "sent" ? endedAt !== null : message === "wanted");
 
@@ -169,6 +171,7 @@ export interface Minute {
     now: number;
     planned: Planned[];
     readings: Record<string, Reading | undefined>;
+    reporting?: string[];
     suppliers?: string[];
 }
 
@@ -176,7 +179,7 @@ export interface Minute {
 export const nextState = (
     state: PageState,
     configs: Pick<PartConfig, "hidden" | "id">[],
-    { canPost, canTell, isWaiting = false, now, planned, readings, suppliers = [] }: Minute,
+    { canPost, canTell, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
 ): PageState => {
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
@@ -213,6 +216,7 @@ export const nextState = (
         incidents: [...known.filter(({ endedAt }) => endedAt !== null), ...running].filter((entry) => isUnfinished(entry)),
         parts,
         planned,
+        reporting,
         suppliers,
     };
 };

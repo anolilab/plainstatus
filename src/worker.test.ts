@@ -827,6 +827,17 @@ describe("the Worker", () => {
             world.page.parts = parts;
             await minutes(25, 29);
             expect(await stateAt(29)).toBe("unknown");
+
+            // Asked in between, and reporting again.
+            vi.setSystemTime(START + 29 * MINUTE);
+            await say("/example/backup");
+            await minutes(29, 33);
+            expect(await stateAt(33)).toBe("works");
+            world.page.parts = parts.map((part) => (part.id === "backup" ? { ...part, check: http(SITE) } : part)).filter(({ id }) => id === "backup");
+            await minutes(33, 43);
+            world.page.parts = parts;
+            await minutes(43, 47);
+            expect(await stateAt(47)).toBe("works");
             log.mockRestore();
         });
 
@@ -835,6 +846,14 @@ describe("the Worker", () => {
             await minutes(0, 1);
 
             expect(await status(1)).toMatchObject({ checkedAt: "2026-12-30T23:50:00.000Z", state: "unknown" });
+
+            // Without its token nobody can report, and that has to be looked at.
+            const log = vi.spyOn(console, "error").mockReturnValue();
+
+            delete world.env["JOB_TOKEN"];
+            await minutes(1, 5);
+            expect((await status(5)).checkedAt).toBe("2026-12-30T23:50:00.000Z");
+            log.mockRestore();
         });
 
         it("is believed only with its token, and a stranger learns no names", async () => {

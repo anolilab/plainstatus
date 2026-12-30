@@ -132,24 +132,28 @@ const readAsset = async (assets: string, file: string): Promise<Buffer | undefin
 
 export const preview = async ({ assets, folder, port, readPage, render }: PreviewOptions): Promise<{ address: string; server: Server }> => {
     let address = "";
-    const server = createServer(async (request, response) => {
-        const { pathname } = new URL(request.url ?? "/", "http://localhost");
-        const [, name, ...rest] = pathname.split("/");
+    const answer = async (path: string): Promise<{ content?: string | Uint8Array; location?: string; type?: string }> => {
+        const [, name, ...rest] = (path.split("?", 1)[0] ?? "").split("/");
         const scene = SCENES.find((entry) => entry === name);
         const file = rest.join("/") || "index.html";
 
         if (!scene || rest.length === 0) {
-            response.writeHead(302, { location: `/${scene ?? SCENES[0]}/` }).end();
-
-            return;
+            return { location: `/${scene ?? SCENES[0]}/` };
         }
 
-        try {
-            const files = await filesFor(await readPage(), scene, { address, folder, render });
-            const content = files[file] ?? (await readAsset(assets, file));
+        const files = await filesFor(await readPage(), scene, { address, folder, render });
 
-            response.writeHead(content === undefined ? 404 : 200, { "cache-control": "no-store", "content-type": TYPES[extname(file)] ?? "text/plain" });
-            response.end(content);
+        return { content: files[file] ?? (await readAsset(assets, file)), type: TYPES[extname(file)] };
+    };
+    const server = createServer(async (request, response) => {
+        try {
+            const { content, location, type = "text/plain" } = await answer(request.url ?? "/");
+
+            if (location === undefined) {
+                response.writeHead(content === undefined ? 404 : 200, { "cache-control": "no-store", "content-type": type }).end(content);
+            } else {
+                response.writeHead(302, { location }).end();
+            }
         } catch (error) {
             // A mistake in the configuration is what one looks for here.
             response.writeHead(500, { "content-type": "text/plain; charset=utf-8" }).end(error instanceof Error ? error.message : String(error));

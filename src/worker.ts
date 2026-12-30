@@ -8,7 +8,7 @@ import { MINUTE } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
-import { isReporting, loadReports, readReports, takeReport } from "./reports.ts";
+import { canReport, isReporting, loadReports, readReports, takeReport } from "./reports.ts";
 import type { Incident, PageState, PublicStatus } from "./rules.ts";
 import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
 import { askSuppliers, publicSuppliers } from "./suppliers.ts";
@@ -96,16 +96,17 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
             io,
             { ...limits, now },
         ),
-        loadReports(env, page.id, reporting, { known: before.parts.map(({ id }) => id), now }),
+        loadReports(env, page.id, reporting, { known: before.reporting, now }),
         askSuppliers(page, before, io.fetch, limits.limit),
     ]);
     const state = nextState(before, page.parts, {
         canPost: app !== undefined,
         canTell: page.webhook !== undefined,
-        isWaiting: reporting.some(({ hidden }) => !hidden),
+        isWaiting: reporting.some((part) => !part.hidden && canReport(part, env)),
         now,
         planned,
         readings: { ...asked, ...readReports(reporting, reports, env, now) },
+        reporting: reporting.map(({ id }) => id),
         suppliers,
     });
 

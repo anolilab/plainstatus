@@ -181,6 +181,8 @@ const SCENES: Record<
         comments: COMMENTS,
         issues: [OPEN, ...PAST],
     },
+    // Only this one look, whatever the device wants.
+    dark: { answer: answer({}), brand: await readBrand({ look: "dark" }), issues: PAST },
     down: { answer: answer({ documents: "down" }), issues: PAST },
     groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
     note: { answer: answer({}), issues: [{ ...OPEN, ...NOTE }, ...PAST] },

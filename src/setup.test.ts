@@ -199,6 +199,29 @@ describe("setup", { timeout: 20_000 }, () => {
         expect(published).not.toContain("brand/draft.svg");
     });
 
+    it("does nothing at all when a file of the brand is not there", async () => {
+        const { ran, start } = computer({}, {}, {}, { ...page, brand: { logo: "brand/none.svg" } });
+
+        await expect(start()).rejects.toThrow('The brand names "brand/none.svg", and there is no such file');
+        expect(ran.filter((line) => !line.startsWith("npm"))).toEqual([]);
+    });
+
+    it("publishes a file with any name into a repository that has a commit, and says when one is kept out", async () => {
+        await git(["init", "--quiet", "--initial-branch", "main"]);
+        await git(["commit", "--quiet", "--allow-empty", "--message", "Mine"]);
+        await mkdir(join(place.folder, "brand"));
+        await Promise.all(["lögo.svg", "icon.svg"].map(async (name) => await writeFile(join(place.folder, "brand", name), "<svg/>")));
+
+        const own = { ...page, brand: { icon: "./brand/icon.svg", logo: "brand/lögo.svg" } };
+
+        await writeFile(join(place.folder, ".gitignore"), "icon.svg\n");
+        await expect(computer({}, {}, {}, own).start()).rejects.toThrow("The page needs brand/icon.svg, and .gitignore keeps it out of the repository");
+
+        await writeFile(join(place.folder, ".gitignore"), "");
+        await computer({}, {}, {}, own).start();
+        expect((await git(["-c", "core.quotePath=false", "ls-files", "brand"])).output).toBe("brand/icon.svg\nbrand/lögo.svg");
+    });
+
     it("publishes no file it does not know", async () => {
         await writeFile(join(place.folder, ".env"), "s3cret");
         await writeFile(join(place.folder, "app.private-key.pem"), PEM);

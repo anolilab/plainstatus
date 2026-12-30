@@ -63,6 +63,7 @@ describe("the page", () => {
         ["supplier", 390, "dark", "AI models: slow.", "slow"],
         ["brand", 390, "light", "AI answers are slow.", "slow"],
         ["brand", 1100, "dark", "AI answers are slow.", "slow"],
+        ["dark", 390, "light", "Example works.", "works"],
         ["new", 768, "light", "Example works.", "works"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
         // The longest words have the least room.
@@ -119,6 +120,19 @@ describe("the page", () => {
         expect(await page.getByRole("link", { name: "The model provider reports a problem of its own." }).getAttribute("href")).toBe(
             "https://status.supplier.example/",
         );
+        await page.close();
+    });
+
+    it("keeps the one look its owner chose, whatever the visitor's device wants", async () => {
+        const page = await running.browser.newPage({ colorScheme: "light" });
+        const colorOf = async (path: string): Promise<unknown> => {
+            await page.goto(`${DEMO}/${path}/`);
+
+            return await page.evaluate("getComputedStyle(document.body).backgroundColor");
+        };
+
+        expect(await colorOf("works")).toBe("rgb(244, 244, 242)");
+        expect(await colorOf("dark")).toBe("rgb(14, 15, 17)");
         await page.close();
     });
 
@@ -200,10 +214,12 @@ describe("the page", () => {
             await page.route("**/page.json", async (route) => {
                 const { builtAt, data } = (await (await route.fetch()).json()) as { builtAt: number; data: { posts: object[] } };
 
-                await route.fulfill({ json: { builtAt: builtAt + 1, data: { ...data, posts: [post, ...data.posts] } } });
+                await route.fulfill({ json: { builtAt: builtAt + 1, data: { ...data, logo: "data:image/png;base64,new", posts: [post, ...data.posts] } } });
             });
             await pass(page, 5);
             await expect.poll(async () => await page.getByRole("heading", { level: 1 }).textContent()).toBe("Letters are late.");
+            // A new logo waits for the next visit: it may not be seen on the colours that are here.
+            expect(await page.locator("header img").count()).toBe(0);
             await context.close();
         });
     });

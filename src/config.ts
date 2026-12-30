@@ -184,8 +184,8 @@ const ID = /^[a-z][a-z0-9-]*$/u;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
 const SENSITIVE_HEADER = /authorization|cookie|key|secret|token/iu;
 
-/** `/logo.svg`, `C:\\logo.svg` or `../logo.svg`. */
-const OUTSIDE = /^(?:[/\\]|[a-z]:|\.\.(?:[/\\]|$))/iu;
+/** `/logo.svg`, `C:\\logo.svg` or `brand/../../logo.svg`. */
+const OUTSIDE = /^(?:[/\\]|[a-z]:|(?:.*[/\\])?\.\.(?:[/\\]|$))/iu;
 
 /** The files a brand names. They belong into the repository, or the page cannot be built there. */
 export const brandPaths = ({ font, icon, image, logo }: Brand = {}): string[] => [font, icon, image, logo].filter((path) => path !== undefined);
