@@ -137,6 +137,27 @@ describe("the page", () => {
         await page.close();
     });
 
+    it.each([1440, 390])("does not move when the answer comes, at %d px", async (width) => {
+        const page = await running.browser.newPage({ viewport: { height: 800, width } });
+        const { promise: answered, resolve: release } = Promise.withResolvers<undefined>();
+        const placeOf = async (): Promise<unknown> =>
+            await page.evaluate('[document.documentElement.scrollHeight, document.querySelector("main section + section").getBoundingClientRect().top]');
+
+        await page.route("**/works.json", async (route) => {
+            await answered;
+            await route.continue();
+        });
+        await page.goto(`${DEMO}/works/`);
+        await page.getByRole("heading", { level: 1, name: "Example…" }).waitFor();
+
+        const before = await placeOf();
+
+        release(undefined);
+        await page.getByRole("heading", { level: 1, name: "Example works." }).waitFor();
+        expect(await placeOf()).toEqual(before);
+        await page.close();
+    });
+
     describe("a tab that stays open", () => {
         const pending = new Set<Request>();
         /** Lets time pass, a minute at a time. The limit for an answer runs on the same clock, so open requests come to their end first. */

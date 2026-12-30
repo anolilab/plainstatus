@@ -62,6 +62,8 @@ const Say = ({ answer }: { answer: Answer }) => {
     const { clock, data, now, texts } = show;
     const said = say(answer, show);
     const isBadNow = said.tone === "down" || said.tone === "slow";
+    // Nothing leads the page yet, and mostly it will be that all works.
+    const isWaiting = answer === "asking" && said.tone === "unknown";
 
     return (
         <section class="pt-11 pb-9">
@@ -78,7 +80,14 @@ const Say = ({ answer }: { answer: Answer }) => {
                 aria-live="polite"
                 class="max-w-[12ch] text-[clamp(2.5rem,8.4vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance wrap-anywhere"
             >
-                {said.title}
+                <span class="grid">
+                    <span class="[grid-area:1/1]">{said.title}</span>
+                    {isWaiting && (
+                        <span aria-hidden="true" class="invisible [grid-area:1/1]">
+                            {texts.works({ name: data.name })}
+                        </span>
+                    )}
+                </span>
             </h1>
             {said.text !== undefined && <Prose class="mt-[18px] max-w-[54ch] text-[1.0625rem] text-pretty" text={said.text} />}
             {said.detail !== undefined && said.detail !== "" && <p class="mt-2 text-[0.9375rem] text-quiet">{said.detail}</p>}
@@ -100,6 +109,12 @@ const Say = ({ answer }: { answer: Answer }) => {
             {data.contact !== undefined && said.tone === "works" && (
                 <p class="mt-2 text-[0.9375rem]">
                     <a href={data.contact}>{texts.contact()}</a>
+                </p>
+            )}
+            {/* Mostly all works, and then this line comes. It has its room from the start, so nothing moves under a finger. */}
+            {data.contact !== undefined && isWaiting && (
+                <p aria-hidden="true" class="invisible mt-2 text-[0.9375rem]">
+                    {texts.contact()}
                 </p>
             )}
             <noscript>
@@ -214,8 +229,13 @@ const Frame = ({ children, more, note, scene }: { children: ComponentChildren; m
                             </span>
                         )}
                     </div>
-                    {more}
-                    {hasCredit && <Credit />}
+                    {(more !== undefined || hasCredit) && (
+                        // The credit stands beside the question, and the answer goes below both, over the whole width.
+                        <div class="relative pb-4 text-sm text-quiet">
+                            {more}
+                            {hasCredit && <Credit isBeside={more !== undefined} />}
+                        </div>
+                    )}
                 </footer>
             </div>
         </Show.Provider>
@@ -226,27 +246,27 @@ const HowWeCheck = () => {
     const { texts } = useShow();
 
     return (
-        <details class="group pb-3 text-sm text-quiet">
+        <details class="group">
             <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
                 {texts.how_question()}
                 <Chevron class="group-open:rotate-180" />
             </summary>
-            <p class="mt-1 max-w-[62ch] text-pretty">{texts.how_answer()}</p>
+            <p class="mt-1 text-pretty">{texts.how_answer()}</p>
         </details>
     );
 };
 
 const LastCheck = ({ at }: { at: string | null | undefined }) => {
-    const { clock, texts } = useShow();
+    const { clock, now, texts } = useShow();
+    // Before the first answer it takes the room that the time will need.
+    const time = at ?? new Date(now).toISOString();
 
     return (
         <span>
             {texts.checked()}{" "}
-            {typeof at === "string" && (
-                <>
-                    {texts.last_check()} <Time value={at}>{clock.moment(at)}</Time> {clock.zone(at)}.
-                </>
-            )}
+            <span aria-hidden={!at} class={at ? undefined : "invisible"}>
+                {texts.last_check()} <Time value={time}>{clock.moment(time)}</Time> {clock.zone(time)}.
+            </span>
         </span>
     );
 };

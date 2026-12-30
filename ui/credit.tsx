@@ -1,8 +1,10 @@
 import { useShow } from "./show.ts";
 
 /** Who made the page. `brand: { credit: false }` in the configuration takes it away. */
-export const Credit = () => (
-    <p class="flex items-center justify-center gap-2 border-t border-line py-[18px] text-sm text-quiet">
+export const Credit = ({ isBeside }: { isBeside: boolean }) => (
+    <p
+        class={`flex min-h-8 items-center gap-2 pointer-coarse:min-h-11 ${isBeside ? "min-[30.01rem]:absolute min-[30.01rem]:top-0 min-[30.01rem]:right-0" : ""}`}
+    >
         {useShow().texts.powered_by()}
         <a class="inline-flex min-h-6 items-center gap-1.5 font-medium text-ink no-underline hover:underline" href="https://github.com/anolilab/plainstatus">
             {/* The mark of Anolilab, as on anolilab.com. */}

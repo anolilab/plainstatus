@@ -78,7 +78,7 @@ describe("the big sentence", () => {
         ["all are unknown", status("unknown", "unknown", "unknown"), "We cannot check Example right now.", "unknown"],
         ["nothing answers", "silent", "We cannot check Example right now.", "unknown"],
         ["the visitor is offline", "offline", "You seem to be offline.", "unknown"],
-        ["it still asks", "asking", "Checking Example…", "unknown"],
+        ["it still asks", "asking", "Example…", "unknown"],
     ])("when %s", (_name, answer, title, tone) => {
         expect(sentence(answer)).toMatchObject({ title, tone });
     });

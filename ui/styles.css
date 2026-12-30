@@ -22,6 +22,8 @@
 @layer base {
     html {
         color-scheme: light dark;
+        /* With a scrollbar or without one, everything stays in its place. */
+        scrollbar-gutter: stable;
     }
 
     body {
