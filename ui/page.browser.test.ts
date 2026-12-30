@@ -27,6 +27,7 @@ afterAll(async () => {
     running.demo.kill();
 });
 
+const MESSAGES = /^Messages, /u;
 const BAD_DAY = /^Chats and account, .*: Down 18/u;
 const WHAT_WAS = /Down: 18.minutes.*Sign-in failed for some people/u;
 const NOTHING_LOADED_FROM = /^(?!http:\/\/localhost:4321\/)/u;
@@ -42,6 +43,9 @@ describe("the page", () => {
         ["planned", 320, "light", "Planned work: Database."],
         ["silent", 1100, "light", "We cannot check Example right now."],
         ["unknown", 390, "light", "We cannot check every part right now."],
+        ["groups", 1920, "light", "Preview (Files): slow."],
+        ["groups", 390, "dark", "Preview (Files): slow."],
+        ["groups", 320, "light", "Preview (Files): slow."],
         ["new", 768, "light", "Example works."],
         ["german", 390, "dark", "AI answers are slow."],
         ["works/archive.html", 390, "light", "Everything that happened"],
@@ -139,6 +143,55 @@ describe("the page", () => {
 
             await page.touchscreen.tap(160, 60);
             expect(await card.count()).toBe(0);
+            await context.close();
+        });
+    });
+
+    describe("a group", () => {
+        const openPage = async () => {
+            const context = await running.browser.newContext({ timezoneId: "UTC", viewport: { height: 1200, width: 1100 } });
+            const page = await context.newPage();
+
+            await page.goto(`${DEMO}/groups/`);
+            await page.getByText("Slow: 1 of 3").waitFor();
+
+            return { context, page };
+        };
+
+        it("is open when a part in it is in trouble, and stays as the visitor leaves it", async () => {
+            const { context, page } = await openPage();
+
+            expect(await page.getByText("Upload", { exact: true }).isVisible()).toBe(true);
+            expect(await page.getByText("Webhooks", { exact: true }).isVisible()).toBe(false);
+
+            // The same day stands at the same place in every row.
+            const bars = await page.locator("[data-day]:first-child").all();
+            const places = await Promise.all(bars.map(async (bar) => (await bar.boundingBox())?.x));
+
+            expect(new Set(places.filter((x) => x !== undefined)).size).toBe(1);
+
+            await page.locator("summary", { hasText: "Files" }).click();
+            await page.locator("summary", { hasText: "Messages" }).focus();
+            await page.keyboard.press("Enter");
+
+            expect(await page.getByText("Upload", { exact: true }).isVisible()).toBe(false);
+            expect(await page.getByText("Webhooks", { exact: true }).isVisible()).toBe(true);
+            await context.close();
+        });
+
+        it("shows the bad days of its parts while it is closed, by name", async () => {
+            const { context, page } = await openPage();
+
+            await page.getByRole("button", { name: MESSAGES }).hover();
+            expect(await page.locator("[data-card]").textContent()).toContain("On the phone: down, 1\u{A0}hour 35\u{A0}minutes");
+            await context.close();
+        });
+
+        it("says how the checks work", async () => {
+            const { context, page } = await openPage();
+
+            await page.getByText("How do we check?").click();
+            expect(await page.getByText("three failed minutes in a row").isVisible()).toBe(true);
             await context.close();
         });
     });

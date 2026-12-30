@@ -32,8 +32,8 @@ export const buildSite = (
         logo,
         name: page.name,
         // Never the checks: this is written into the page.
-        parts: page.parts.map(({ id, name, problem }) => {
-            return { id, name, problem };
+        parts: page.parts.map(({ about, group, id, name, problem }) => {
+            return { about, group, id, name, problem };
         }),
         timeZone: page.timeZone ?? "UTC",
         url: page.url.endsWith("/") ? page.url : `${page.url}/`,

@@ -2,38 +2,16 @@ import type { ComponentChildren } from "preact";
 
 import type { PageData, Post } from "../src/page.ts";
 import { isOver, minutesOf } from "../src/page.ts";
-import type { PublicStatus } from "../src/rules.ts";
 import { TEXTS } from "../src/texts.ts";
-import { Bars, DAYS, SHORT } from "./bars.tsx";
+import { Chevron } from "./chevron.tsx";
 import type { Clock } from "./clock.ts";
 import { Credit } from "./credit.tsx";
+import { Parts } from "./parts.tsx";
 import { Prose } from "./prose.tsx";
-import type { Answer, Tone } from "./say.ts";
+import type { Answer } from "./say.ts";
 import { say } from "./say.ts";
+import { Sign } from "./sign.tsx";
 import { Subscribe } from "./subscribe.tsx";
-
-const TONES: Record<Tone, string> = { down: "text-bad", planned: "text-quiet", slow: "text-warn", unknown: "text-quiet", works: "text-ok" };
-
-const SIGNS: Record<Tone, ComponentChildren> = {
-    down: <path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM7.3 7.3l5.4 5.4m0-5.4-5.4 5.4" />,
-    planned: <path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Zm0 3.7V10l2.6 1.7" />,
-    slow: <path d="M10 3 2.6 16h14.8L10 3Zm0 5v3.6m0 2.3v.1" />,
-    unknown: <path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM8 8a2 2 0 1 1 2.8 1.9c-.5.3-.8.6-.8 1.3m0 2.3v.1" />,
-    works: <path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Zm-3.2 7.8 2.2 2.2 4.3-4.6" />,
-};
-
-const Sign = ({ children, tone }: { children: ComponentChildren; tone: Tone }) => (
-    <span class={`inline-flex items-center gap-1.5 whitespace-nowrap ${TONES[tone]}`}>
-        <svg
-            aria-hidden="true"
-            class="size-[18px] flex-none fill-none stroke-current stroke-[1.6] [stroke-linecap:round] [stroke-linejoin:round]"
-            viewBox="0 0 20 20"
-        >
-            {SIGNS[tone]}
-        </svg>
-        <span>{children}</span>
-    </span>
-);
 
 const Time = ({ children, clock, value }: { children: ComponentChildren; clock: Clock; value: string }) => (
     <time class="tabular-nums" dateTime={value} title={clock.full(value)}>
@@ -81,7 +59,7 @@ const Say = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data:
             {/* Only this is read out when it changes: the minutes beside it change all the time. */}
             <h1
                 aria-live="polite"
-                class="max-w-[12ch] text-[clamp(2.5rem,8.4vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance break-words"
+                class="max-w-[12ch] text-[clamp(2.5rem,8.4vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance wrap-anywhere"
             >
                 {said.title}
             </h1>
@@ -95,40 +73,6 @@ const Say = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data:
             <noscript>
                 <p class="mt-2 text-[0.9375rem] text-quiet">{texts.noScript}</p>
             </noscript>
-        </section>
-    );
-};
-
-const Parts = ({ clock, data, isAsking, now, status }: { clock: Clock; data: PageData; isAsking: boolean; now: number; status: PublicStatus | undefined }) => {
-    const texts = TEXTS[data.language];
-
-    return (
-        <section>
-            <ul class="border-t border-line">
-                {data.parts.map(({ id, name }) => {
-                    const part = status?.parts.find((entry) => entry.id === id);
-                    const state = part?.state ?? "unknown";
-
-                    return (
-                        <li class="border-b border-line pt-4 pb-[18px] last:border-0" key={id}>
-                            <div class="flex min-h-6 items-center justify-between gap-3 text-[0.9375rem]">
-                                <span class="font-medium">{name}</span>
-                                {isAsking ? <span class="text-quiet">…</span> : <Sign tone={state}>{texts.states[state]}</Sign>}
-                            </div>
-                            {/* Room for them while it asks. Without an answer there is nothing to draw. */}
-                            {(isAsking || status) && <Bars clock={clock} data={data} days={part?.days ?? []} name={name} now={now} part={id} />}
-                        </li>
-                    );
-                })}
-            </ul>
-            {(isAsking || status) && (
-                <div class="flex justify-between gap-3 pb-[26px] text-[0.8125rem] text-quiet">
-                    <span class="whitespace-nowrap max-[30rem]:hidden">{texts.daysAgo(DAYS)}</span>
-                    <span class="whitespace-nowrap min-[30.01rem]:hidden">{texts.daysAgo(SHORT)}</span>
-                    <span class="text-center">{texts.colouredDay}</span>
-                    <span>{texts.startedToday}</span>
-                </div>
-            )}
         </section>
     );
 };
@@ -169,18 +113,18 @@ const When = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: n
 
 const PostView = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: number; post: Post }) => (
     <article class="border-b border-line py-[18px] last:border-0 last:pb-0" id={`post-${String(post.number)}`}>
-        <h3 class="inline font-semibold break-words">
+        <h3 class="inline font-semibold wrap-anywhere">
             <a class="no-underline hover:underline" href={`#post-${String(post.number)}`}>
                 {post.title}
             </a>
         </h3>{" "}
         <span class="text-sm text-quiet">
-            <When clock={clock} data={data} now={now} post={post} />
             {post.parts.length > 0 &&
-                ` · ${data.parts
+                `${data.parts
                     .filter(({ id }) => post.parts.includes(id))
                     .map(({ name }) => name)
-                    .join(", ")}`}
+                    .join(", ")}, `}
+            <When clock={clock} data={data} now={now} post={post} />
         </span>
         {post.updates.map(({ at, text }) => (
             <Prose
@@ -193,7 +137,7 @@ const PostView = ({ clock, data, now, post }: { clock: Clock; data: PageData; no
                         </span>
                     )
                 }
-                class="mt-1 max-w-[62ch] text-pretty break-words"
+                class="mt-1 max-w-[62ch] text-pretty wrap-anywhere"
                 key={at}
                 text={text}
             />
@@ -277,6 +221,15 @@ export const Page = ({ answer, clock, data, now }: { answer: Answer; clock: Cloc
                     )}
                     {data.home !== undefined && <a href={data.home}>{texts.open(data.name)}</a>}
                 </div>
+                {data.view === "now" && (
+                    <details class="group pb-3 text-sm text-quiet">
+                        <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                            {texts.howQuestion}
+                            <Chevron class="group-open:rotate-180" />
+                        </summary>
+                        <p class="mt-1 max-w-[62ch] text-pretty">{texts.howAnswer}</p>
+                    </details>
+                )}
                 {data.hasCredit && <Credit language={data.language} />}
             </footer>
         </div>

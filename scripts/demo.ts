@@ -24,7 +24,31 @@ const author = { login: "octocat", type: "User" };
 
 const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>`;
 
-const page = (id: string, language: "de" | "en"): PageConfig & { checker: string } => ({
+type Parts = [id: string, name: string, more?: { about?: string; group?: string }][];
+
+const PARTS: Parts = [
+    ["site", "Website and apps"],
+    ["chats", "Chats and account"],
+    ["models", "AI models"],
+    ["documents", "Reading documents"],
+    ["browsing", "Browsing the web"],
+    ["search", "Knowledge search"],
+];
+
+/** A larger product, with groups. */
+const MANY: Parts = [
+    ["site", "Website", { about: "The start page, prices and the help pages." }],
+    ["chats", "Sign-in and account", { about: "Signing in, two steps, passwords and invitations." }],
+    ["upload", "Upload", { group: "Files" }],
+    ["documents", "Preview", { about: "Pictures, PDF and tables, without a download.", group: "Files" }],
+    ["search", "Search in files", { group: "Files" }],
+    ["mail", "E-mail", { group: "Messages" }],
+    ["push", "On the phone", { group: "Messages" }],
+    ["hooks", "Webhooks", { group: "Messages" }],
+    ["billing", "Payments and invoices"],
+];
+
+const page = (id: string, language: "de" | "en", parts = PARTS): PageConfig & { checker: string } => ({
     ...definePage({
         authors: [author.login],
         contact: "mailto:help@example.com",
@@ -32,14 +56,7 @@ const page = (id: string, language: "de" | "en"): PageConfig & { checker: string
         id,
         language,
         name: "Example",
-        parts: [
-            ["site", "Website and apps"],
-            ["chats", "Chats and account"],
-            ["models", "AI models"],
-            ["documents", "Reading documents"],
-            ["browsing", "Browsing the web"],
-            ["search", "Knowledge search"],
-        ].map(([part = "", name = ""]) => ({ check: http("https://example.com"), id: part, name })),
+        parts: parts.map(([part, name, more]) => ({ check: http("https://example.com"), id: part, name, ...more })),
         repository: "example/status",
         timeZone: "Europe/Berlin",
         url: `http://localhost:${String(PORT)}/${id}/`,
@@ -100,16 +117,16 @@ const work = (from: number, to: number): IssueAnswer =>
 
 type States = Partial<Record<string, PublicStatus["parts"][number]["state"]>>;
 
-const answer = (states: States, { checkedAt = ago(0), days = 90 }: { checkedAt?: string; days?: number } = {}) => ({
+const answer = (states: States, { checkedAt = ago(0), days = 90, from = PARTS }: { checkedAt?: string; days?: number; from?: Parts } = {}) => ({
     checkedAt,
-    parts: page("x", "en").parts.map(({ id, name }) => ({
+    parts: from.map(([id, name]) => ({
         days: Array.from({ length: days }, (_, index) => {
             const at = days - 1 - index;
 
             return {
                 checked: 1440,
                 day: new Date(now - at * DAY).toISOString().slice(0, 10),
-                down: id === "chats" && at === 18 ? 18 : 0,
+                down: (id === "chats" && at === 18 ? 18 : 0) + (id === "push" && at === 9 ? 95 : 0),
                 slow: (id === "documents" && at === 46 ? 41 : 0) + (at === 0 && states[id] === "slow" ? 32 : 0),
             };
         }),
@@ -120,16 +137,18 @@ const answer = (states: States, { checkedAt = ago(0), days = 90 }: { checkedAt?:
     })),
 });
 
-const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: CommentAnswer[]; issues: IssueAnswer[]; language?: "de" | "en" }> = {
-    down: { answer: answer({ documents: "down" }), issues: PAST },
-    german: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST], language: "de" },
-    new: { answer: answer({}, { days: 5 }), issues: [] },
-    planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },
-    silent: { issues: PAST },
-    slow: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST] },
-    unknown: { answer: answer({ search: "unknown" }), issues: PAST },
-    works: { answer: answer({}), issues: [work(-2 * day, -2 * day - 60), ...PAST] },
-};
+const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: CommentAnswer[]; issues: IssueAnswer[]; language?: "de" | "en"; parts?: Parts }> =
+    {
+        down: { answer: answer({ documents: "down" }), issues: PAST },
+        german: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST], language: "de" },
+        groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
+        new: { answer: answer({}, { days: 5 }), issues: [] },
+        planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },
+        silent: { issues: PAST },
+        slow: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST] },
+        unknown: { answer: answer({ search: "unknown" }), issues: PAST },
+        works: { answer: answer({}), issues: [work(-2 * day, -2 * day - 60), ...PAST] },
+    };
 
 const TYPES: Record<string, string> = {
     ".css": "text/css",
@@ -146,7 +165,11 @@ const { render } = (await import(new URL("../dist/page/server.js", import.meta.u
 
 for (const [id, scene] of Object.entries(SCENES)) {
     const folder = join(out, id);
-    const { files } = buildSite(page(id, scene.language ?? "en"), { comments: scene.comments ?? [], issues: scene.issues }, { logo: LOGO, now, render });
+    const { files } = buildSite(
+        page(id, scene.language ?? "en", scene.parts),
+        { comments: scene.comments ?? [], issues: scene.issues },
+        { logo: LOGO, now, render },
+    );
 
     await mkdir(folder, { recursive: true });
     await cp(join(import.meta.dirname, "../dist/page/assets"), join(folder, "assets"), { recursive: true });

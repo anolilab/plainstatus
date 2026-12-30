@@ -19,6 +19,14 @@ export interface Post {
     updates: Update[];
 }
 
+export interface PagePart {
+    about?: string;
+    group?: string;
+    id: string;
+    name: string;
+    problem?: string;
+}
+
 export interface PageData {
     /** Where the checker answers. */
     answer: string;
@@ -32,7 +40,7 @@ export interface PageData {
     /** The product's own SVG. */
     logo?: string;
     name: string;
-    parts: { id: string; name: string; problem?: string }[];
+    parts: PagePart[];
     posts: Post[];
     timeZone: string;
     /** The page's own address, with a slash at its end. */

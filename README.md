@@ -25,10 +25,11 @@ export default definePage({
     id: "example",
     language: "en", // or "de"
     name: "Example",
+    // `about` says what belongs to a part. Parts with the same `group` fold into one row.
     parts: [
         { check: http("https://example.com", { includes: "Welcome" }), id: "site", name: "Website", problem: "The website does not open" },
         { check: http("https://api.example.com/health", { headers: { authorization: secret("HEALTH_TOKEN") } }), id: "api", name: "API" },
-        { check: worker("FILES", "/health"), id: "files", name: "Reading files" },
+        { about: "Pictures, PDF and tables.", check: worker("FILES", "/health"), group: "Files", id: "files", name: "Reading files" },
         // Search still works without its index, only worse: so it is "slow", not "down".
         { check: custom(async (env) => ((await env.INDEX.describe()) ? "works" : "down")), failsAs: "slow", id: "search", name: "Search" },
     ],
@@ -56,7 +57,7 @@ It answers `GET /example.json`: state words, times and minutes per day. Never an
 `npx plainstatus build` reads the issues and writes a folder of plain files: the page, an archive, an Atom feed and what is planned. The
 [workflow](example/.github/workflows/page.yml) does it on every change of an issue and publishes the folder on GitHub Pages.
 
-- The posts are in the HTML, so the page says something before any script runs. The script (14 KB) then asks your checker each minute, and nobody else.
+- The posts are in the HTML, so the page says something before any script runs. The script (16 KB) then asks your checker each minute, and nobody else.
 - Tap, point at or tab to a day to see what was wrong and for how long, with a link to the post.
 - No cookies, nothing from other servers. GitHub sees the visitor's address, as for every page it hosts: say so in your privacy page.
 - At the bottom it says "Powered by plainstatus". `credit: false` takes that away.
