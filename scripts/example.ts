@@ -17,6 +17,7 @@ await symlink(root, join(folder, "node_modules/@anolilab/plainstatus"), "dir");
 run(process.execPath, [
     join(root, "dist/cli.js"),
     "init",
+    ".",
     ...["--name", "Example", "--site", "https://example.com", "--url", "https://status.example.com", "--repository", "example/status", "--author", "octocat"],
 ]);
 run(join(root, "node_modules/.bin/wrangler"), ["deploy", "--dry-run", "--outdir", "dist"]);

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { appendFile, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -10,11 +9,14 @@ import { buildSite, writeSite } from "./build.ts";
 import type { PageConfig, ResolvedPage } from "./config.ts";
 import { resolvePage } from "./config.ts";
 import { readIssues } from "./github.ts";
-import type { Answers } from "./init.ts";
-import { findAddress, init } from "./init.ts";
+import type { Given } from "./init.ts";
+import { answersFrom, filesOf, findAddress, init } from "./init.ts";
+import { isYes, NO_ADDRESS, setup } from "./setup.ts";
+import { createTools } from "./terminal.ts";
 import { watch } from "./watch.ts";
 
-const HELP = `plainstatus init [folder]    Writes everything a new status page needs. It asks what it must know.
+const HELP = `plainstatus init [folder]    Writes everything a new status page needs into a new folder, and puts it online if you want.
+plainstatus setup            Puts it online: the checker, the page and the App. It goes on where it stopped.
 plainstatus build            Reads the issues of the page's repository and writes the page.
 plainstatus watch            Looks whether the checker still checks, and opens an issue when it does not.
 
@@ -22,7 +24,7 @@ plainstatus watch            Looks whether the checker still checks, and opens a
   --out <folder>    Where build writes. Default: site
 
 For init without questions:
-  --name --url --site --repository --author [--time-zone] [--language en|de]
+  --name --site [--repository] [--url] [--author] [--time-zone] [--language en|de]
 
 build and watch use GITHUB_TOKEN.`;
 
@@ -30,7 +32,7 @@ const OPTIONS = {
     author: { type: "string" },
     config: { default: "status.config.ts", type: "string" },
     help: { short: "h", type: "boolean" },
-    language: { default: "en", type: "string" },
+    language: { type: "string" },
     name: { type: "string" },
     out: { default: "site", type: "string" },
     repository: { type: "string" },
@@ -39,31 +41,29 @@ const OPTIONS = {
     url: { type: "string" },
 } as const;
 
-const QUESTIONS = [
-    ["name", "What is your product called?", "Example"],
-    ["site", "Its address?", "https://example.com"],
-    ["url", "Where will the status page be?", "https://status.example.com"],
-    ["repository", "Which public GitHub repository will it live in?", "example/status"],
-    ["author", "Which GitHub account writes the posts?", "octocat"],
-] as const;
-
 type Page = Required<Pick<ResolvedPage, "answer" | "posts">> & ResolvedPage;
 
 const inPackage = (path: string): string => fileURLToPath(new URL(path, import.meta.url).href);
 
-const readPage = async (file: string): Promise<Page> => {
+const readConfig = async (file: string): Promise<Required<Pick<ResolvedPage, "posts">> & ResolvedPage> => {
     const { default: config } = (await import(pathToFileURL(resolve(file)).href)) as { default: PageConfig };
     const page = resolvePage(config);
 
-    if (page.answer === undefined || page.posts === undefined) {
-        throw new Error(`${file} needs "checker" and "posts" for the page`);
+    if (page.posts === undefined) {
+        throw new Error(`${file} needs "posts" for the page`);
     }
 
-    if (page.answer.includes("your-subdomain")) {
-        throw new Error(`Write the checker's address into ${file} first. "npm run deploy" says it in its last line`);
+    return { ...page, posts: page.posts };
+};
+
+const readPage = async (file: string): Promise<Page> => {
+    const page = await readConfig(file);
+
+    if (page.answer === undefined || page.answer.includes(NO_ADDRESS)) {
+        throw new Error(`${file} does not say yet where the checker runs. "npm run setup" deploys it and writes its address`);
     }
 
-    return { ...page, answer: page.answer, posts: page.posts };
+    return { ...page, answer: page.answer };
 };
 
 const build = async (configFile: string, out: string): Promise<void> => {
@@ -90,52 +90,44 @@ const build = async (configFile: string, out: string): Promise<void> => {
     console.log(`Wrote ${out}`);
 };
 
-type Values = ReturnType<typeof parseArgs<{ allowPositionals: true; options: typeof OPTIONS }>>["values"];
+const putOnline = async (folder: string, configFile: string): Promise<void> => {
+    const files = await filesOf(inPackage("../template"));
 
-const askAll = async (given: Values): Promise<Answers> => {
-    const answers: Record<string, string> = {};
-    const missing = QUESTIONS.filter(([key]) => given[key] === undefined);
-
-    if (missing.length > 0 && !process.stdin.isTTY) {
-        throw new Error(`Say these too: ${missing.map(([key]) => `--${key}`).join(", ")}`);
-    }
-
-    const terminal = missing.length > 0 ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
-
-    try {
-        for (const [key, question, example] of missing) {
-            let answer = "";
-
-            while (terminal && answer === "") {
-                const typed = await terminal.question(`${question} (${example}) `);
-
-                answer = typed.trim();
-            }
-
-            answers[key] = answer;
-        }
-    } finally {
-        terminal?.close();
-    }
-
-    return {
-        ...(Object.fromEntries(QUESTIONS.map(([key]) => [key, given[key] ?? answers[key] ?? ""])) as Pick<Answers, (typeof QUESTIONS)[number][0]>),
-        language: given.language as Answers["language"],
-        timeZone: given["time-zone"] ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
-    };
+    await setup(
+        folder,
+        files.map(({ target }) => target),
+        async () => await readConfig(join(folder, configFile)),
+        createTools(folder),
+    );
 };
 
-const start = async (folder: string, given: Values): Promise<void> => {
+const start = async (into: string | undefined, given: Given, configFile: string): Promise<void> => {
     const { version } = JSON.parse(await readFile(inPackage("../package.json"), "utf8")) as { version: string };
-    const answers = await askAll(given);
+    const { ask, run: execute } = createTools(".");
+    const { code, output } = await execute("gh", ["api", "user", "--jq", ".login"]);
+    const answers = await answersFrom(given, code === 0 ? output : undefined, process.stdin.isTTY ? ask : undefined);
+    const folder = into ?? basename(answers.repository);
     const { address, warning } = await findAddress(answers.site, fetch);
     const files = await init(inPackage("../template"), folder, `^${version}`, { ...answers, site: address });
 
+    console.log(`\nWrote ${String(files.length)} files to ${resolve(folder)}. Issues and comments of ${answers.author} will be the posts.`);
+
     if (warning !== undefined) {
-        console.log(`\nLook at the check in status.config.ts: ${warning}\n`);
+        console.log(`Look at the check in status.config.ts: ${warning}.`);
     }
 
-    console.log(`Wrote ${String(files.length)} files to ${resolve(folder)}\n\nREADME.md says what to do next. It begins with: npm install`);
+    const isWanted =
+        process.stdin.isTTY &&
+        (await ask(
+            "\nPut it online now? It takes a Cloudflare account, and the free plan is enough. Nothing goes to GitHub without another question. (yes/no)",
+            "yes",
+        ));
+
+    if (isWanted && isYes(isWanted)) {
+        await putOnline(folder, configFile);
+    } else {
+        console.log(`\nWhen you want it online: ${folder === "." ? "" : `cd ${folder} && `}npm install && npm run setup`);
+    }
 };
 
 const guard = async (configFile: string): Promise<void> => {
@@ -160,7 +152,7 @@ const guard = async (configFile: string): Promise<void> => {
 
 const run = async (): Promise<void> => {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: OPTIONS });
-    const [command, folder = "."] = positionals;
+    const [command, folder] = positionals;
 
     if (values.help) {
         console.log(HELP);
@@ -174,7 +166,11 @@ const run = async (): Promise<void> => {
             break;
         }
         case "init": {
-            await start(folder, values);
+            await start(folder, values, values.config);
+            break;
+        }
+        case "setup": {
+            await putOnline(folder ?? ".", values.config);
             break;
         }
         case "watch": {

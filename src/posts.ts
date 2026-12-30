@@ -41,20 +41,32 @@ const signIn = ({ id, privateKey }: GitHubApp): string => {
 
 const isMissing = ({ status }: Response): boolean => status === 404 || status === 410;
 
+/** The number of the App's installation on the repository, or undefined when it is not installed there. */
+export const installationOf = async (app: GitHubApp, send: Io["fetch"], proof = signIn(app)): Promise<number | undefined> => {
+    const response = await callGitHub(send, { path: `/repos/${app.repository}/installation`, timeout: TIMEOUT_MS, token: proof });
+
+    if (isMissing(response)) {
+        return undefined;
+    }
+
+    if (!response.ok) {
+        throw new Error(`GitHub answered ${String(response.status)} to the App. Do GITHUB_APP_ID and GITHUB_PRIVATE_KEY belong together?`);
+    }
+
+    const { id } = (await response.json()) as { id: number };
+
+    return id;
+};
+
 /** A token that may write issues in this one repository. */
 const tokenFor = async (app: GitHubApp, send: Io["fetch"]): Promise<string> => {
     const proof = signIn(app);
-    const installation = await callGitHub(send, { path: `/repos/${app.repository}/installation`, timeout: TIMEOUT_MS, token: proof });
+    const id = await installationOf(app, send, proof);
 
-    if (isMissing(installation)) {
+    if (id === undefined) {
         throw new Error(`The GitHub App is not installed on ${app.repository}`);
     }
 
-    if (!installation.ok) {
-        throw new Error(`GitHub answered ${String(installation.status)} to the App. Do GITHUB_APP_ID and GITHUB_PRIVATE_KEY belong together?`);
-    }
-
-    const { id } = (await installation.json()) as { id: number };
     const { token } = await askGitHub<{ token: string }>(send, {
         body: { permissions: { issues: "write" } },
         method: "POST",

@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+    <!--
+        The pictures of the README, one <section> each, in the look of the page itself. `pnpm pictures` draws them. Everything in them is invented; no
+        prices and no limits, they change.
+    -->
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>README pictures</title>
+        <style>
+            @font-face {
+                font-family: "Geist";
+                font-weight: 100 900;
+                src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+            }
+
+            :root {
+                --ink: #0e0f11;
+                --paper: #f4f4f2;
+                --quiet: #5c5d61;
+                --line: #dcdcd9;
+                --bar: #a9aaad;
+                --bad: oklch(0.5 0.22 25);
+                --warn: oklch(0.76 0.17 68);
+                --ok: #047857;
+                --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+            }
+
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+
+            body {
+                color: var(--ink);
+                font:
+                    400 16px/1.5 Geist,
+                    sans-serif;
+                -webkit-font-smoothing: antialiased;
+            }
+
+            section {
+                overflow: hidden;
+                position: relative;
+            }
+
+            section + section {
+                margin-top: 24px;
+            }
+
+            i {
+                display: block;
+                font-style: normal;
+            }
+
+            .big {
+                font-weight: 600;
+                letter-spacing: -0.05em;
+                line-height: 0.98;
+                text-wrap: balance;
+            }
+
+            .quiet {
+                color: var(--quiet);
+            }
+
+            .small {
+                font-size: 14px;
+            }
+
+            /* hero: ninety days, one problem, and some nobody checked */
+            #hero {
+                background: var(--ink);
+                color: var(--paper);
+                height: 430px;
+            }
+
+            #hero .big {
+                font-size: 80px;
+                padding: 56px 0 0 48px;
+            }
+
+            #hero .big span {
+                color: #a6a8ad;
+                display: block;
+            }
+
+            #hero .days {
+                align-items: end;
+                bottom: 0;
+                display: flex;
+                gap: 3px;
+                height: 132px;
+                inset-inline: 0;
+                position: absolute;
+            }
+
+            #hero .days i {
+                background: #3a3d43;
+                flex: 1;
+                height: 100%;
+                position: relative;
+            }
+
+            #hero .days i.none {
+                height: 3px;
+            }
+
+            #hero .days i b {
+                background: oklch(0.65 0.23 25);
+                bottom: 0;
+                inset-inline: 0;
+                position: absolute;
+            }
+
+            /* page */
+            #page {
+                background: var(--warn);
+                height: 640px;
+                padding: 48px 48px 0;
+            }
+
+            #page img {
+                background: var(--paper);
+                border-radius: 14px 14px 0 0;
+                box-shadow: 0 24px 60px -12px rgb(60 30 0 / 45%);
+                display: block;
+                min-height: 100%;
+                width: 100%;
+            }
+
+            /* minutes */
+            #minutes {
+                background: #fff;
+                border: 1px solid var(--line);
+                display: grid;
+                grid-template-columns: 290px 1fr;
+            }
+
+            #minutes .three {
+                background: var(--bad);
+                color: #fff;
+                display: grid;
+                gap: 36px;
+                padding: 34px 36px;
+            }
+
+            #minutes .three strong {
+                font-size: 230px;
+                font-weight: 600;
+                letter-spacing: -0.06em;
+                line-height: 0.76;
+                margin-left: -12px;
+                padding-top: 14px;
+            }
+
+            #minutes .three p {
+                align-self: end;
+                font-size: 22px;
+                font-weight: 600;
+                letter-spacing: -0.02em;
+                line-height: 1.22;
+            }
+
+            #minutes ul {
+                display: grid;
+                gap: 26px;
+                list-style: none;
+                padding: 34px 36px;
+            }
+
+            #minutes li {
+                align-items: center;
+                display: grid;
+                gap: 10px 20px;
+                grid-template-columns: 1fr auto;
+            }
+
+            #minutes .row {
+                display: grid;
+                gap: 5px;
+                grid-column: 1 / -1;
+                grid-template-columns: repeat(12, 1fr);
+            }
+
+            #minutes .row i {
+                background: var(--bar);
+                height: 30px;
+            }
+
+            #minutes .row i.bad {
+                background: var(--bad);
+            }
+
+            #minutes .row i.none {
+                align-self: end;
+                height: 3px;
+            }
+
+            #minutes b {
+                font-weight: 600;
+            }
+
+            /* issue */
+            #issue {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+            }
+
+            #issue > div {
+                padding: 40px;
+            }
+
+            #issue .github {
+                background: #fff;
+                border: 1px solid var(--line);
+                border-right: 0;
+                display: grid;
+                gap: 16px;
+            }
+
+            #issue .github h2 {
+                font-size: 24px;
+                font-weight: 600;
+                letter-spacing: -0.02em;
+                line-height: 1.2;
+            }
+
+            #issue .open {
+                background: var(--ok);
+                border-radius: 99px;
+                color: #fff;
+                font-size: 13px;
+                font-weight: 600;
+                justify-self: start;
+                padding: 3px 12px;
+            }
+
+            #issue .said {
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                font-size: 15px;
+            }
+
+            #issue .said p:first-child {
+                border-bottom: 1px solid var(--line);
+                color: var(--quiet);
+                font-size: 13px;
+                padding: 7px 14px;
+            }
+
+            #issue .said p + p {
+                padding: 12px 14px;
+            }
+
+            #issue .shown {
+                align-content: center;
+                background: var(--ink);
+                color: var(--paper);
+                display: grid;
+                gap: 18px;
+            }
+
+            #issue .shown .since {
+                color: #fbbf24;
+                font-size: 15px;
+            }
+
+            #issue .shown .big {
+                font-size: 60px;
+            }
+
+            #issue .shown .small {
+                color: #a6a8ad;
+            }
+
+            /* setup */
+            #setup {
+                background: var(--ok);
+                padding: 48px;
+            }
+
+            #setup pre {
+                background: var(--ink);
+                border-radius: 14px;
+                box-shadow: 0 24px 60px -12px rgb(0 30 20 / 60%);
+                color: #a6a8ad;
+                font: 400 14px/1.75 var(--mono);
+                padding: 30px 34px;
+                white-space: pre-wrap;
+            }
+
+            #setup b {
+                color: #fff;
+                font-weight: 500;
+            }
+
+            #setup em {
+                color: #34d399;
+                font-style: normal;
+            }
+
+            @media (max-width: 600px) {
+                #hero {
+                    height: 340px;
+                }
+
+                #hero .big {
+                    font-size: 52px;
+                    padding: 32px 0 0 24px;
+                }
+
+                #hero .days {
+                    height: 96px;
+                }
+
+                #hero .days i:nth-child(-n + 48) {
+                    display: none;
+                }
+
+                #page {
+                    height: 620px;
+                    padding: 24px 20px 0;
+                }
+
+                #minutes,
+                #issue {
+                    grid-template-columns: 1fr;
+                }
+
+                #minutes .three {
+                    align-items: end;
+                    gap: 20px;
+                    grid-template-columns: auto 1fr;
+                    padding: 28px 24px;
+                }
+
+                #minutes .three strong {
+                    font-size: 130px;
+                    margin-left: -6px;
+                }
+
+                #minutes .three p {
+                    font-size: 19px;
+                }
+
+                #minutes ul,
+                #issue > div {
+                    padding: 28px 24px;
+                }
+
+                #issue .github {
+                    border-bottom: 0;
+                    border-right: 1px solid var(--line);
+                }
+
+                #issue .shown .big {
+                    font-size: 46px;
+                }
+
+                #setup {
+                    padding: 20px;
+                }
+
+                #setup pre {
+                    font-size: 12px;
+                    padding: 20px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <section id="hero">
+            <h1 class="big">Up, down, <span>or we don’t know.</span></h1>
+            <div class="days"></div>
+        </section>
+
+        <!-- `pnpm pictures` puts the page itself in here, from the demo. -->
+        <section id="page"><img alt="" /></section>
+
+        <section id="minutes">
+            <div class="three">
+                <strong>3</strong>
+                <p>failed minutes in a row, each tried twice, before it says “down”.</p>
+            </div>
+            <ul>
+                <li><b>One minute failed</b><span class="quiet">Works</span><span class="row" data-minutes="wwwwwdwwwwww"></span></li>
+                <li><b>Three in a row</b><span style="color: var(--bad)">Down</span><span class="row" data-minutes="wwwwwwwwwddd"></span></li>
+                <li><b>The checks themselves stopped</b><span class="quiet">Unknown</span><span class="row" data-minutes="wwww--------"></span></li>
+            </ul>
+        </section>
+
+        <section id="issue">
+            <div class="github">
+                <span class="open">Open</span>
+                <h2>Letters are late</h2>
+                <div class="said">
+                    <p>you, 32 minutes ago</p>
+                    <p>New letters wait before they go out. Nothing is lost.</p>
+                </div>
+                <div class="said">
+                    <p>you, 7 minutes ago</p>
+                    <p>We found it. All of them are out by three.</p>
+                </div>
+            </div>
+            <div class="shown">
+                <p class="since">Since 14:01, 32 minutes</p>
+                <p class="big">Letters are late.</p>
+                <p>We found it. All of them are out by three.</p>
+                <p class="small">Written at 14:26. All else works.</p>
+            </div>
+        </section>
+
+        <section id="setup">
+            <pre>
+<b>$ npx @anolilab/plainstatus init</b>
+What is your product called? <b>Example</b>
+Its address? <b>example.com</b>
+
+1. The checker, on Cloudflare
+<em>The checker runs at https://example-status.you.workers.dev</em>
+
+2. The page, on GitHub
+Create the public repository you/example-status? <b>yes</b>
+
+3. Posts that open by themselves
+<em>The App is installed.</em>
+
+<b>Done. In a few minutes your page is at https://you.github.io/example-status/</b></pre>
+        </section>
+
+        <script>
+            const none = new Set([57, 58, 59, 60]);
+
+            document.querySelector(".days").innerHTML = Array.from({ length: 90 }, (_, day) =>
+                none.has(day) ? '<i class="none"></i>' : `<i>${day === 74 ? '<b style="height: 62%"></b>' : ""}</i>`,
+            ).join("");
+
+            for (const row of document.querySelectorAll("[data-minutes]")) {
+                row.innerHTML = [...row.dataset.minutes].map((minute) => `<i class="${{ "-": "none", d: "bad", w: "" }[minute]}"></i>`).join("");
+            }
+
+            // Whole pixels, or a picture catches an edge of its neighbour.
+            document.fonts.ready.then(() => {
+                for (const section of document.querySelectorAll("section")) {
+                    section.style.height = `${Math.ceil(section.getBoundingClientRect().height)}px`;
+                }
+            });
+        </script>
+    </body>
+</html>

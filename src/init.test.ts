@@ -7,7 +7,7 @@ import { parse } from "yaml";
 
 import { http, resolvePage } from "./config.ts";
 import type { Answers } from "./init.ts";
-import { findAddress, idFrom, init } from "./init.ts";
+import { answersFrom, findAddress, idFrom, init } from "./init.ts";
 import { postsFrom } from "./issues.ts";
 
 const TEMPLATE = join(import.meta.dirname, "../template");
@@ -133,5 +133,50 @@ describe("init", () => {
         ["東京", "status"],
     ])("makes an id from %s", (name, id) => {
         expect(idFrom(name)).toBe(id);
+    });
+});
+
+describe("the questions", () => {
+    const talk = (typed: Record<string, string>) => {
+        const asked: string[] = [];
+
+        return {
+            ask: async (question: string, fallback?: string) => {
+                asked.push(question);
+
+                return typed[question] ?? fallback ?? "";
+            },
+            asked,
+        };
+    };
+    const NAME = "What is your product called?";
+    const SITE = "Its address?";
+
+    it("are two, and twice Enter, for someone who is signed in to GitHub", async () => {
+        const { ask, asked } = talk({ [NAME]: "Müller & Co", [SITE]: "mueller.example" });
+
+        expect(await answersFrom({ "time-zone": "Europe/Berlin" }, "Octocat", ask)).toEqual({
+            author: "Octocat",
+            language: "en",
+            name: "Müller & Co",
+            repository: "Octocat/muller-co-status",
+            site: "https://mueller.example",
+            timeZone: "Europe/Berlin",
+            url: "https://octocat.github.io/muller-co-status/",
+        });
+        expect(asked).toHaveLength(4);
+    });
+
+    it("are not asked for what the command line says", async () => {
+        const { ask, asked } = talk({});
+        const given = { author: "me", name: "Example", repository: "example/status", site: "https://example.com", url: "status.example.com" };
+
+        expect(await answersFrom(given, undefined, ask)).toMatchObject({ author: "me", site: "https://example.com", url: "https://status.example.com" });
+        expect(asked).toEqual([]);
+    });
+
+    it("are named when nobody can answer", async () => {
+        await expect(answersFrom({ name: "Example" }, undefined)).rejects.toThrow("Say these too: --site, --repository, --url, --author");
+        expect(await answersFrom({ name: "Example", site: "example.com" }, "octocat")).toMatchObject({ repository: "octocat/example-status" });
     });
 });

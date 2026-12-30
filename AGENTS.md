@@ -32,6 +32,9 @@ post, `src/limits.ts` holds what checker and page must agree on, and `resolvePag
 - **At most 50 calls to the outside a run** (`CALLS`): a new kind of call belongs in `A_PART` or `A_PAGE`. More parts mean less time for each, so a part
   must count as slow before its time is up.
 - **The checker makes its own table**, and wrangler its own database. A new user must not have to.
+- **`setup` can be run again at any time** (`src/setup.ts`): each step looks first whether it is done. It commits the files it knows, by name, and never
+  `--all`: the repository is public, and a folder can hold a key. It asks before it pushes a commit that is not its own. Secrets are handed over as input,
+  never as an argument. `src/terminal.ts` holds everything it does to the computer.
 - **`template/` is what `init` writes**, and `pnpm example` uses it, so it cannot rot. `{{word}}` is a place to fill in, GitHub's `${{ … }}` is not. A file
   called `.gitignore` never gets into an npm package, so it is `gitignore` there.
 - **A secret is never logged**, a webhook's address included: `fetch` puts it into its errors. The log shows an error's message only, not what is inside.
@@ -40,4 +43,4 @@ post, `src/limits.ts` holds what checker and page must agree on, and `resolvePag
 ## COMMANDS
 
 `pnpm build` first (the example and the browser tests use `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
-every state of the page on port 4321.
+every state of the page on port 4321. After a change to the look, `pnpm pictures` draws the README's pictures again.
