@@ -78,6 +78,16 @@ describe("the configuration", () => {
         ).not.toThrow();
     });
 
+    it("refuses a supplier that cannot be asked, or is for a part that is not there", () => {
+        const supplier = { home: "https://supplier.example", name: "Supplier", url: "https://supplier.example/status.json" };
+
+        expect(() => definePage({ ...page, suppliers: [{ ...supplier, parts: ["mail"], url: "status.json" }] })).toThrow(
+            'supplier "Supplier": "status.json" is not a web address; supplier "Supplier": no part has the id "mail"',
+        );
+        expect(() => definePage({ ...page, suppliers: [{ ...supplier, parts: ["site"] }] })).not.toThrow();
+        expect(() => createChecker([{ ...page, parts: parts(20), suppliers: [supplier, supplier, supplier, supplier] }])).toThrow("too many for one checker");
+    });
+
     it("fills in what may be left out, for one that was written without definePage as well", () => {
         expect(resolvePage({ ...page, checker: "https://checker.example" })).toMatchObject({
             answer: "https://checker.example/example.json",

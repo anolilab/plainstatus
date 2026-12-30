@@ -13,7 +13,7 @@ import { buildSite, writeSite } from "../src/build.ts";
 import type { ResolvedPage } from "../src/config.ts";
 import { http, resolvePage } from "../src/config.ts";
 import type { CommentAnswer, IssueAnswer } from "../src/github.ts";
-import type { PublicState } from "../src/rules.ts";
+import type { PublicState, PublicSupplier } from "../src/rules.ts";
 import type { Language } from "../src/texts.ts";
 import { TEXTS } from "../src/texts.ts";
 
@@ -147,7 +147,16 @@ const answer = (states: States, { checkedAt = ago(0), days = 90, from = PARTS }:
     })),
 });
 
-const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: CommentAnswer[]; issues: IssueAnswer[]; language?: Language; parts?: Parts }> = {
+const SCENES: Record<
+    string,
+    {
+        answer?: ReturnType<typeof answer> & { suppliers?: PublicSupplier[] };
+        comments?: CommentAnswer[];
+        issues: IssueAnswer[];
+        language?: Language;
+        parts?: Parts;
+    }
+> = {
     down: { answer: answer({ documents: "down" }), issues: PAST },
     groups: { answer: answer({ documents: "slow" }, { from: MANY }), issues: PAST, parts: MANY },
     note: { answer: answer({}), issues: [{ ...OPEN, ...NOTE }, ...PAST] },
@@ -155,6 +164,10 @@ const SCENES: Record<string, { answer?: ReturnType<typeof answer>; comments?: Co
     planned: { answer: answer({ chats: "planned" }), issues: [work(20, -40), ...PAST] },
     silent: { issues: PAST },
     slow: { answer: answer({ models: "slow" }), comments: COMMENTS, issues: [OPEN, ...PAST] },
+    supplier: {
+        answer: { ...answer({ models: "slow" }), suppliers: [{ home: "https://status.supplier.example/", name: "The model provider" }] },
+        issues: PAST,
+    },
     unknown: { answer: answer({ search: "unknown" }), issues: PAST },
     works: { answer: answer({}), issues: [work(-2 * day, -2 * day - 60), ...PAST] },
     // Every language there is, with most of what a page can say.

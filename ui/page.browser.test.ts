@@ -58,6 +58,7 @@ describe("the page", () => {
         ["groups", 390, "dark", "Preview (Files): slow.", "slow"],
         ["groups", 320, "light", "Preview (Files): slow.", "slow"],
         ["note", 390, "light", "Example works.", "works"],
+        ["supplier", 390, "dark", "AI models: slow.", "slow"],
         ["new", 768, "light", "Example works.", "works"],
         ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
         // The longest words have the least room.
@@ -103,6 +104,16 @@ describe("the page", () => {
         expect(errors).toEqual([]);
         expect(strangers).toEqual([]);
         await context.close();
+    });
+
+    it("explains a problem with what a service it stands on says, and leads there", async () => {
+        const page = await running.browser.newPage();
+
+        await page.goto(`${DEMO}/supplier/`);
+        expect(await page.getByRole("link", { name: "The model provider reports a problem of its own." }).getAttribute("href")).toBe(
+            "https://status.supplier.example/",
+        );
+        await page.close();
     });
 
     describe("a tab that stays open", () => {

@@ -9,7 +9,7 @@ In this order. A thing is done when it has a test and a sentence in the README.
 
 ## After it
 
-- **What the services you depend on say**, as an explanation under a problem. Never as a state.
+Nothing that is decided. What the first real pages teach comes here.
 
 ## Not planned
 

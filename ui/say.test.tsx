@@ -50,6 +50,7 @@ const status = (...states: PublicState[]): PublicStatus => {
             return { days: [{ checked: 1, day: "2026-12-25", down: 0, slow: 0 }], id, name, since: "2026-12-30T11:10:00Z", state: states[index] ?? "works" };
         }),
         state: worstOf(states),
+        suppliers: [],
     };
 };
 /** One day of the first part, and the rest good. */

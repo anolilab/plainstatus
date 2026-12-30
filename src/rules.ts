@@ -138,9 +138,11 @@ export interface PageState {
     parts: Part[];
     /** The planned work that was last read. */
     planned: Planned[];
+    /** The names of the suppliers that reported a problem of their own in this minute. */
+    suppliers: string[];
 }
 
-export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [] };
+export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], suppliers: [] };
 
 export const shouldTell = ({ endedAt, message }: Incident): boolean => (message === "sent" ? endedAt !== null : message === "wanted");
 
@@ -165,10 +167,15 @@ export interface Minute {
     now: number;
     planned: Planned[];
     readings: Record<string, Reading | undefined>;
+    suppliers?: string[];
 }
 
 /** One minute for a whole page. What is planned is no failure, so a part keeps its state while work on it lasts. Parts that left the configuration leave the state. */
-export const nextState = (state: PageState, configs: Pick<PartConfig, "hidden" | "id">[], { canPost, canTell, now, planned, readings }: Minute): PageState => {
+export const nextState = (
+    state: PageState,
+    configs: Pick<PartConfig, "hidden" | "id">[],
+    { canPost, canTell, now, planned, readings, suppliers = [] }: Minute,
+): PageState => {
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
     // A webhook that was taken out of the configuration is told nothing, also not when it comes back.
@@ -203,6 +210,7 @@ export const nextState = (state: PageState, configs: Pick<PartConfig, "hidden" |
         incidents: [...known.filter(({ endedAt }) => endedAt !== null), ...running].filter((entry) => isUnfinished(entry)),
         parts,
         planned,
+        suppliers,
     };
 };
 
@@ -224,6 +232,12 @@ export interface PublicPart {
     state: PublicState;
 }
 
+/** A service the product stands on, that says itself that it has a problem. */
+export interface PublicSupplier {
+    home: string;
+    name: string;
+}
+
 /** The checker's answer. Others build on it: fields are added, never changed or taken away (README, "For your own programs"). */
 export interface PublicStatus {
     /** When anything was checked last. */
@@ -231,10 +245,12 @@ export interface PublicStatus {
     parts: PublicPart[];
     /** The worst of its parts. */
     state: PublicState;
+    /** Only while a part is in trouble that needs them. */
+    suppliers: PublicSupplier[];
 }
 
 /** What the checker answers. Everyone can read it: state words, times and minutes, never an address, a status code or an error text. */
-export const publicStatus = (names: { id: string; name: string }[], state: PageState, now: number): PublicStatus => {
+export const publicStatus = (names: { id: string; name: string }[], state: PageState, now: number): Omit<PublicStatus, "suppliers"> => {
     const parts = names.map(({ id, name }): PublicPart => {
         const part = state.parts.find((entry) => entry.id === id) ?? newPart(id);
         const isKnown = part.state !== "unknown" && now - (part.recent.at(-1)?.at ?? 0) <= SILENT_AFTER;
