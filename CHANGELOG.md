@@ -1,3 +1,9 @@
+## [0.3.0](https://github.com/anolilab/plainstatus/compare/v0.2.0...v0.3.0) (2026-12-30)
+
+### Features
+
+* init asks who tells you about new versions ([#34](https://github.com/anolilab/plainstatus/issues/34)) ([2ed20fb](https://github.com/anolilab/plainstatus/commit/2ed20fb166d70cf870f81de049ff4a0b5873424c))
+
 ## [0.2.0](https://github.com/anolilab/plainstatus/compare/v0.1.3...v0.2.0) (2026-12-30)
 
 ### Features
