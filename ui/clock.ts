@@ -2,6 +2,8 @@
 export interface Clock {
     /** "12 December", with the year when it is another one. */
     day: (time: string) => string;
+    /** Everything there is to say about a moment, with the visitor's zone and UTC. */
+    full: (time: string) => string;
     /** "14:31", or with its day when that is not today. */
     moment: (time: string) => string;
     /** "from 3 January at 06:00 to 07:00" needs this: the time alone. */
@@ -22,8 +24,12 @@ export const createClock = (language: string, timeZone: string, now: number): Cl
     const time = format({ hour: "2-digit", minute: "2-digit" });
     const day = (moment: string): string => (year(moment) === year(now) ? dayOfYear(moment) : dayWithYear(moment));
 
+    const full = format({ dateStyle: "long", timeStyle: "long" });
+    const utc = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
+
     return {
         day,
+        full: (moment) => `${full(moment)} (${utc.format(new Date(moment))} UTC)`,
         moment: (moment) => (dayWithYear(moment) === dayWithYear(now) ? time(moment) : `${day(moment)}, ${time(moment)}`),
         time,
         zone:

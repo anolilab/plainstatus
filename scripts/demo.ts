@@ -27,6 +27,7 @@ const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const page = (id: string, language: "de" | "en"): PageConfig & { checker: string } => ({
     ...definePage({
         authors: [author.login],
+        contact: "mailto:help@example.com",
         home: "https://example.com",
         id,
         language,
@@ -60,14 +61,26 @@ const PAST = [
     issue(
         3,
         "Sign-in failed for some people",
-        "A new version had a mistake in the sign-in page. We went back to the version before it.",
+        "### What happens\n\nA new version had a mistake in the sign-in page. We went back to the version before it.\n\n### Parts\n\nChats and account",
         18 * day + 18,
         18 * day,
     ),
-    issue(2, "Documents were read slowly", "Too many large files came in at once. We gave the reader **more room**.", 46 * day + 41, 46 * day),
+    issue(
+        2,
+        "Documents were read slowly",
+        "### What happens\n\nToo many large files came in at once. We gave the reader **more room**.\n\n### Parts\n\nReading documents",
+        46 * day + 41,
+        46 * day,
+    ),
     issue(1, "Chats could not be opened", "A long time ago.", 120 * day + 60, 120 * day),
 ];
-const OPEN = issue(5, "AI answers are slow", "Answers can take over a minute or stop. We are looking for the cause.", 32, null);
+const OPEN = issue(
+    5,
+    "AI answers are slow",
+    "### What happens\n\nAnswers can take over a minute or stop. We are looking for the cause.\n\n### Parts\n\nAI models",
+    32,
+    null,
+);
 const COMMENTS: CommentAnswer[] = [
     {
         body: "We found it. One model provider answers slowly. Other models work, so pick another one in the chat until this is over.",

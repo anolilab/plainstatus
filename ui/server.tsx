@@ -4,6 +4,7 @@ import { renderToString } from "preact-render-to-string";
 import type { PageData } from "../src/page.ts";
 import { TEXTS } from "../src/texts.ts";
 import { createClock } from "./clock.ts";
+import { dotFor } from "./dot.ts";
 import { Page } from "./page.tsx";
 
 const escape = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
@@ -24,6 +25,12 @@ export const render = (data: PageData, builtAt: number): string => {
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>${escape(data.view === "archive" ? `${texts.archiveTitle} · ${title}` : title)}</title>
+<meta name="description" content="${escape(texts.about(data.name))}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${escape(title)}">
+<meta property="og:description" content="${escape(texts.about(data.name))}">
+<meta property="og:url" content="${escape(data.url)}">
+<link rel="icon" href="${escape(dotFor("unknown"))}">
 <link rel="stylesheet" href="./assets/page.css">
 <link rel="alternate" type="application/atom+xml" title="${escape(title)}" href="./feed.xml">
 <script type="module" src="./assets/page.js"></script>

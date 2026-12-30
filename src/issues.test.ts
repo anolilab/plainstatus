@@ -144,7 +144,7 @@ describe("the feed", () => {
 
         expect(feed).toContain("<title>&lt;script&gt;</title>");
         expect(feed).toContain("a &lt; b &amp; c");
-        expect(feed).toContain("<id>https://status.example.com/#post-1</id>");
+        expect(feed).toContain("<id>https://status.example.com/archive.html#post-1</id>");
         expect(feed).not.toContain("2027");
     });
 });

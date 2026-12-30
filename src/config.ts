@@ -46,6 +46,8 @@ export interface PageConfig {
     authors?: string[];
     /** Where the checker runs, such as `https://example-status.you.workers.dev`. The page needs it, the checker does not. */
     checker?: string;
+    /** An address or `mailto:` for people for whom something does not work although the page says it does. */
+    contact?: string;
     /** The address of the product, for the link at the bottom. */
     home?: string;
     /** The checker answers `/<id>.json`. */
@@ -113,13 +115,16 @@ const isTimeZone = (value: string): boolean => {
     }
 };
 
-const problemsOf = ({ authors = [], checker, home, id, language = "en", parts, repository, timeZone = "UTC", url }: PageConfig): string[] => {
+const problemsOf = ({ authors = [], checker, contact, home, id, language = "en", parts, repository, timeZone = "UTC", url }: PageConfig): string[] => {
     const ids = parts.map((part) => part.id);
     const twice = new Set(ids.filter((entry, index) => ids.indexOf(entry) !== index));
 
     return [
         ...[id, ...ids].filter((entry) => !ID.test(entry)).map((entry) => `the id "${entry}" may hold small letters, digits and hyphens only`),
         ...[url, checker, home].filter((entry) => entry !== undefined && !isWebAddress(entry)).map((entry) => `"${String(entry)}" is not a web address`),
+        ...(contact === undefined || isWebAddress(contact) || contact.startsWith("mailto:")
+            ? []
+            : [`the contact "${contact}" is neither a web address nor mailto:`]),
         ...(repository !== undefined && authors.length === 0 ? ["it has a repository but no authors, so no post would be published"] : []),
         ...(Object.keys(TEXTS).includes(language) ? [] : [`there are no texts for the language "${language}"`]),
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),

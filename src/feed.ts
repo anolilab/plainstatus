@@ -22,6 +22,7 @@ const changedAt = ({ endsAt, startsAt, updates }: Post, now: number): string => 
     return past.toSorted((a, b) => a.localeCompare(b)).at(-1) ?? (Date.parse(startsAt) <= now ? startsAt : new Date(now).toISOString());
 };
 
+/** Links lead to the archive: it holds every post for ever, the first page only the last 90 days. */
 export const feedOf = (page: PageConfig, posts: Post[], now: number): string => {
     const base = page.url.endsWith("/") ? page.url : `${page.url}/`;
     const entries = posts
@@ -43,8 +44,8 @@ ${entries
     .map(
         ({ changed, post }) => `  <entry>
     <title>${escape(post.title)}</title>
-    <id>${escape(`${base}#post-${String(post.number)}`)}</id>
-    <link href="${escape(`${base}#post-${String(post.number)}`)}"/>
+    <id>${escape(`${base}archive.html#post-${String(post.number)}`)}</id>
+    <link href="${escape(`${base}archive.html#post-${String(post.number)}`)}"/>
     <updated>${changed}</updated>
     <content type="text">${escape(post.updates.map(({ text }) => text).join("\n\n"))}</content>
   </entry>`,
