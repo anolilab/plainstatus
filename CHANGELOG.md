@@ -1,3 +1,13 @@
+## [0.1.3](https://github.com/anolilab/plainstatus/compare/v0.1.2...v0.1.3) (2026-12-30)
+
+### Bug Fixes
+
+* the page keeps its height when the answer comes, and is shorter ([#30](https://github.com/anolilab/plainstatus/issues/30)) ([c9cd4e1](https://github.com/anolilab/plainstatus/commit/c9cd4e182197a8b39c2e9d7aa594f2cae40e2f13)), closes [#31](https://github.com/anolilab/plainstatus/issues/31)
+
+### Tests
+
+* press the feed button by the name it has on a phone ([#32](https://github.com/anolilab/plainstatus/issues/32)) ([541bc75](https://github.com/anolilab/plainstatus/commit/541bc75954f16a6d2fe85f149356bafaf411eb52))
+
 ## [0.1.2](https://github.com/anolilab/plainstatus/compare/v0.1.1...v0.1.2) (2026-12-30)
 
 ### Bug Fixes
