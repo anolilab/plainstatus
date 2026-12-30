@@ -21,8 +21,8 @@ import { custom, definePage, http, secret, worker } from "@anolilab/plainstatus"
 export default definePage({
     authors: ["octocat"], // nobody else's issues and comments are published
     checker: "https://example-status.you.workers.dev", // where worker.ts runs
-    id: "example",
     contact: "mailto:help@example.com", // "Something does not work for you? Tell us."
+    id: "example",
     language: "en", // or "de"
     name: "Example",
     parts: [
