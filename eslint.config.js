@@ -17,25 +17,30 @@ export default createConfig(
     },
     {
         files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
-        // The rules of the other Workers; the reasons are in `backend/eslint.config.js`.
         rules: {
+            // The return types that matter are written; the compiler finds the others.
             "@typescript-eslint/explicit-module-boundary-types": "off",
-            // A Worker's bindings are the user's own: their names and kinds are not known here.
+            // A Worker's bindings are the user's own: their names and kinds are not known here. `custom<{ … }>` lets the user say them.
             "@typescript-eslint/no-restricted-types": "off",
             "func-style": "off",
             // The page is bundled: nothing it imports is installed by a user.
             "import/no-extraneous-dependencies": "off",
             "import/no-named-as-default": "off",
+            // Markup and URLs read well nested.
             "unicorn/max-nested-calls": "off",
+            // An export stands beside what it belongs to, and always has a name.
             "import/exports-last": "off",
             "import/prefer-default-export": "off",
+            // Knows Node only, and most of this runs in workerd or a browser.
             "n/no-unsupported-features/node-builtins": "off",
             // Its fix deletes the first line of the command.
             "n/hashbang": "off",
+            // Tries, pages and questions come one after the other.
             "no-await-in-loop": "off",
             // Asks for `window.`, which another rule forbids.
             "no-restricted-globals": "off",
             "no-plusplus": "off",
+            // JSON has null, and GitHub answers it.
             "unicorn/no-null": "off",
             "unicorn/name-replacements": [
                 "error",

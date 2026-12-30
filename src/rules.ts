@@ -1,6 +1,7 @@
 /** What the page says and when it changes its mind. Pure: no clock, no network, no database. */
 
 import type { Reading } from "./config.ts";
+import { DAY, DAYS_SHOWN, MINUTE, SILENT_AFTER } from "./limits.ts";
 import type { Planned } from "./planned.ts";
 import { plannedFor } from "./planned.ts";
 
@@ -13,15 +14,16 @@ export interface Part {
     state: Reading | "unknown";
 }
 
-/** A time in which at least one part was down. Several parts at once are one incident. */
+/** Where an incident's post is. The checker closes the issue whose number it knows, and no other. */
+export type PostState = { issue: number; state: "done" | "open" } | { state: "none" | "wanted" };
+
+/** From the first part that was down until all of them work again. Several parts at once are one incident. */
 export interface Incident {
     endedAt: number | null;
-    /** The number of the post this checker opened. It closes that one and no other. */
-    issue: number | null;
     /** What the webhook was told: "sent" that it is down, "done" that it is over. */
     message: "done" | "none" | "sent" | "wanted";
     parts: string[];
-    post: "done" | "none" | "open" | "wanted";
+    post: PostState;
     startedAt: number;
 }
 
@@ -33,20 +35,15 @@ export interface Day {
     slow: number;
 }
 
-const MINUTE = 60_000;
 const CHANGE_AFTER = 3;
 const POST_AFTER = 10;
 /** One missed minute is forgiven. After more, what came before is no longer "in a row". */
 const LONGEST_GAP = 2.5 * MINUTE;
-/** Without a check for this long, nobody knows the state. */
-const SILENT_AFTER = 10 * MINUTE;
-
-const DAYS_SHOWN = 90;
 
 const dayOf = (time: number): string => new Date(time).toISOString().slice(0, 10);
 
 /** The first day the page still shows. */
-const firstDay = (now: number): string => dayOf(now - (DAYS_SHOWN - 1) * 24 * 60 * MINUTE);
+const firstDay = (now: number): string => dayOf(now - (DAYS_SHOWN - 1) * DAY);
 
 const newPart = (id: string): Part => {
     return { id, recent: [], since: 0, state: "unknown" };
@@ -94,31 +91,35 @@ const hasFailedLongEnough = ({ recent }: Part): boolean => recent.length === POS
 /** The incident after this minute: a new one, the open one, or the open one with its end. */
 const trackIncident = (
     open: Incident | undefined,
-    before: Part[],
-    after: Part[],
-    { canPost, canTell }: Pick<Minute, "canPost" | "canTell">,
+    parts: Part[],
+    { canPost, canTell, now }: Pick<Minute, "canPost" | "canTell" | "now">,
 ): Incident | undefined => {
-    const down = after.filter(({ state }) => state === "down");
+    const down = parts.filter(({ state }) => state === "down");
 
     if (down.length === 0) {
-        const recovering = new Set(before.filter(({ state }) => state === "down").map(({ id }) => id));
+        const own = parts.filter(({ id }) => open?.parts.includes(id));
 
-        return open && { ...open, endedAt: Math.max(open.startedAt, ...after.filter(({ id }) => recovering.has(id)).map(({ since }) => since)) };
+        // A part that answers again, but late, does not work yet.
+        if (!open || own.some(({ state }) => state !== "works")) {
+            return open;
+        }
+
+        // Without any part left, they were taken out of the configuration.
+        return { ...open, endedAt: own.length === 0 ? now : Math.max(open.startedAt, ...own.map(({ since }) => since)) };
     }
 
     const incident: Incident = open ?? {
         endedAt: null,
-        issue: null,
         message: canTell ? "wanted" : "none",
         parts: [],
-        post: "none",
+        post: { state: "none" },
         startedAt: Math.min(...down.map(({ since }) => since)),
     };
 
     return {
         ...incident,
         parts: [...new Set([...incident.parts, ...down.map(({ id }) => id)])],
-        post: canPost && incident.post === "none" && down.some((part) => hasFailedLongEnough(part)) ? "wanted" : incident.post,
+        post: canPost && incident.post.state === "none" && down.some((part) => hasFailedLongEnough(part)) ? { state: "wanted" } : incident.post,
     };
 };
 
@@ -136,8 +137,11 @@ export interface PageState {
 
 export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [] };
 
-export const isUnfinished = ({ endedAt, message, post }: Incident): boolean =>
-    endedAt === null || post === "open" || post === "wanted" || message === "sent" || message === "wanted";
+export const shouldTell = ({ endedAt, message }: Incident): boolean => (message === "sent" ? endedAt !== null : message === "wanted");
+
+export const shouldPost = ({ endedAt, post }: Incident): boolean => (post.state === "open" ? endedAt !== null : post.state === "wanted");
+
+const isUnfinished = (incident: Incident): boolean => incident.endedAt === null || shouldTell(incident) || shouldPost(incident);
 
 const countDay = (days: Day[], state: Part["state"], now: number): Day[] => {
     const today = dayOf(now);
@@ -162,11 +166,16 @@ export interface Minute {
 export const nextState = (state: PageState, ids: string[], { canPost, canTell, now, planned, readings }: Minute): PageState => {
     const before = ids.map((id) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
+    // A webhook that was taken out of the configuration is told nothing, also not when it comes back.
+    const known = canTell
+        ? state.incidents
+        : state.incidents.map((entry): Incident => {
+              return { ...entry, message: "none" };
+          });
     const incident = trackIncident(
-        state.incidents.find(({ endedAt }) => endedAt === null),
-        before,
+        known.find(({ endedAt }) => endedAt === null),
         parts,
-        { canPost, canTell },
+        { canPost, canTell, now },
     );
 
     return {
@@ -182,16 +191,27 @@ export const nextState = (state: PageState, ids: string[], { canPost, canTell, n
                 return [part.id, countDay(days, plannedFor(planned, part.id, now) ? "works" : part.state, now)];
             }),
         ),
-        incidents: [...state.incidents.filter(({ endedAt }) => endedAt !== null), ...(incident ? [incident] : [])].filter((entry) => isUnfinished(entry)),
+        incidents: [...known.filter(({ endedAt }) => endedAt !== null), ...(incident ? [incident] : [])].filter((entry) => isUnfinished(entry)),
         parts,
         planned,
     };
 };
 
+/** What everyone may know about a part. */
+export type PublicState = Part["state"] | "planned";
+
+export interface PublicPart {
+    days: Day[];
+    id: string;
+    name: string;
+    since: string | null;
+    state: PublicState;
+}
+
 export interface PublicStatus {
     /** When anything was checked last. */
     checkedAt: string | null;
-    parts: { days: Day[]; id: string; name: string; since: string | null; state: Part["state"] | "planned" }[];
+    parts: PublicPart[];
 }
 
 /** What the checker answers. Everyone can read it: state words, times and minutes, never an address, a status code or an error text. */

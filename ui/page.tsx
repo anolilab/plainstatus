@@ -1,45 +1,52 @@
 import type { ComponentChildren } from "preact";
 
-import type { PageData, Post } from "../src/page.ts";
-import { isOver, minutesOf } from "../src/page.ts";
+import type { Post } from "../src/page.ts";
+import { isCalledOff, isOver, minutesOf } from "../src/page.ts";
 import { TEXTS } from "../src/texts.ts";
 import { Chevron } from "./chevron.tsx";
-import type { Clock } from "./clock.ts";
 import { Credit } from "./credit.tsx";
+import { joinParts } from "./live.ts";
 import { Parts } from "./parts.tsx";
 import { Prose } from "./prose.tsx";
 import type { Answer } from "./say.ts";
 import { say } from "./say.ts";
+import type { Scene } from "./show.ts";
+import { Show, useShow } from "./show.ts";
 import { Sign } from "./sign.tsx";
 import { Subscribe } from "./subscribe.tsx";
 
-const Time = ({ children, clock, value }: { children: ComponentChildren; clock: Clock; value: string }) => (
-    <time class="tabular-nums" dateTime={value} title={clock.full(value)}>
+const Time = ({ children, value }: { children: ComponentChildren; value: string }) => (
+    <time class="tabular-nums" dateTime={value} title={useShow().clock.full(value)}>
         {children}
     </time>
 );
 
-const Header = ({ data }: { data: PageData }) => {
-    const texts = TEXTS[data.language];
+/** The owner's own file, read by their own build. In the page it takes the colour of the text. A picture may have styles of its own. */
+const Logo = ({ svg }: { svg: string }) =>
+    svg.includes("currentColor") ? (
+        <span aria-hidden="true" class="[&>svg]:h-4 [&>svg]:w-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+    ) : (
+        <img alt="" class="h-4 w-auto" src={`data:image/svg+xml,${encodeURIComponent(svg)}`} />
+    );
+
+const Header = () => {
+    const { data, texts } = useShow();
 
     return (
         <header class="flex items-center justify-between gap-4 py-[18px] text-[0.9375rem]">
             <a class="inline-flex items-center gap-2 font-semibold no-underline" href="./">
-                {data.logo !== undefined && (
-                    // The owner's own file, read by their own build. Posts never come here.
-                    <span aria-hidden="true" class="[&>svg]:h-4 [&>svg]:w-auto" dangerouslySetInnerHTML={{ __html: data.logo }} />
-                )}
+                {data.logo !== undefined && <Logo svg={data.logo} />}
                 <span>
                     {data.name} <span class="font-normal text-quiet">{texts.status}</span>
                 </span>
             </a>
-            <Subscribe data={data} />
+            <Subscribe />
         </header>
     );
 };
 
-const Say = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data: PageData; now: number }) => {
-    const texts = TEXTS[data.language];
+const Say = ({ answer }: { answer: Answer }) => {
+    const { clock, data, now, texts } = useShow();
     const said = say(data, answer, clock, now);
     const isBadNow = said.tone === "down" || said.tone === "slow";
 
@@ -48,10 +55,7 @@ const Say = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data:
             {said.since !== undefined && (
                 <div class="mb-3">
                     <Sign tone={said.tone}>
-                        {texts.since}{" "}
-                        <Time clock={clock} value={said.since}>
-                            {clock.moment(said.since)}
-                        </Time>
+                        {texts.since} <Time value={said.since}>{clock.moment(said.since)}</Time>
                         {isBadNow && `, ${texts.duration(Math.max(1, Math.round((now - Date.parse(said.since)) / 60_000)))}`}
                     </Sign>
                 </div>
@@ -77,161 +81,172 @@ const Say = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data:
     );
 };
 
-const When = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: number; post: Post }) => {
-    const texts = TEXTS[data.language];
+const When = ({ post }: { post: Post }) => {
+    const { clock, now, texts } = useShow();
 
     if (post.kind === "planned" && !isOver(post, now)) {
         return (
             <>
-                <Time clock={clock} value={post.startsAt}>{`${clock.day(post.startsAt)}, ${clock.time(post.startsAt)}`}</Time>
+                <Time value={post.startsAt}>{`${clock.day(post.startsAt)}, ${clock.time(post.startsAt)}`}</Time>
                 {post.endsAt === null ? (
                     `. ${texts.endUnknown}`
                 ) : (
                     <>
                         {` ${texts.to} `}
-                        <Time clock={clock} value={post.endsAt}>
+                        <Time value={post.endsAt}>
                             {clock.day(post.endsAt) === clock.day(post.startsAt)
                                 ? clock.time(post.endsAt)
                                 : `${clock.day(post.endsAt)}, ${clock.time(post.endsAt)}`}
                         </Time>
-                        {` ${clock.zone}`}
+                        {` ${clock.zone(post.endsAt)}`}
                     </>
                 )}
             </>
         );
     }
 
+    const lasted = isOver(post, now) ? texts.duration(minutesOf(post, now)) : texts.stillOpen;
+
     return (
         <>
-            <Time clock={clock} value={post.startsAt}>
-                {clock.day(post.startsAt)}
-            </Time>
-            {`, ${isOver(post, now) ? texts.duration(minutesOf(post, now)) : texts.stillOpen}`}
+            <Time value={post.startsAt}>{clock.day(post.startsAt)}</Time>
+            {`, ${isCalledOff(post) ? texts.calledOff : lasted}`}
         </>
     );
 };
 
-const PostView = ({ clock, data, now, post }: { clock: Clock; data: PageData; now: number; post: Post }) => (
-    <article class="border-b border-line py-[18px] last:border-0 last:pb-0" id={`post-${String(post.number)}`}>
-        <h3 class="inline font-semibold wrap-anywhere">
-            <a class="no-underline hover:underline" href={`#post-${String(post.number)}`}>
-                {post.title}
-            </a>
-        </h3>{" "}
-        <span class="text-sm text-quiet">
-            {post.parts.length > 0 &&
-                `${data.parts
-                    .filter(({ id }) => post.parts.includes(id))
-                    .map(({ name }) => name)
-                    .join(", ")}, `}
-            <When clock={clock} data={data} now={now} post={post} />
-        </span>
-        {post.updates.map(({ at, text }) => (
-            <Prose
-                before={
-                    post.updates.length > 1 && (
-                        <span class="text-sm text-quiet">
-                            <Time clock={clock} value={at}>
-                                {clock.moment(at)}
-                            </Time>{" "}
-                        </span>
-                    )
-                }
-                class="mt-1 max-w-[62ch] text-pretty wrap-anywhere"
-                key={at}
-                text={text}
-            />
-        ))}
-    </article>
-);
+const PostView = ({ post }: { post: Post }) => {
+    const { clock, data } = useShow();
 
-const Posts = ({
-    children,
-    empty,
-    title,
-    ...rest
-}: {
-    children?: ComponentChildren;
-    clock: Clock;
-    data: PageData;
-    empty?: string;
-    now: number;
-    posts: Post[];
-    title: string;
-}) => (
+    return (
+        <article class="border-b border-line py-[18px] last:border-0 last:pb-0" id={`post-${String(post.number)}`}>
+            <h3 class="inline font-semibold wrap-anywhere">
+                <a class="no-underline hover:underline" href={`#post-${String(post.number)}`}>
+                    {post.title}
+                </a>
+            </h3>{" "}
+            <span class="text-sm text-quiet">
+                {post.parts.length > 0 &&
+                    `${data.parts
+                        .filter(({ id }) => post.parts.includes(id))
+                        .map(({ name }) => name)
+                        .join(", ")}, `}
+                <When post={post} />
+            </span>
+            {post.updates.map(({ at, text }) => (
+                <Prose
+                    before={
+                        post.updates.length > 1 && (
+                            <span class="text-sm text-quiet">
+                                <Time value={at}>{clock.moment(at)}</Time>{" "}
+                            </span>
+                        )
+                    }
+                    class="mt-1 max-w-[62ch] text-pretty wrap-anywhere"
+                    key={at}
+                    text={text}
+                />
+            ))}
+        </article>
+    );
+};
+
+const Posts = ({ children, empty, posts, title }: { children?: ComponentChildren; empty?: string; posts: Post[]; title: string }) => (
     <section class="border-t border-line pt-[34px] pb-10">
         <h2 class="mb-2 text-lg leading-[1.3] font-semibold tracking-[-0.02em]">{title}</h2>
-        {rest.posts.length === 0 && <p class="mt-2 text-sm text-quiet">{empty}</p>}
-        {rest.posts.map((post) => (
-            <PostView clock={rest.clock} data={rest.data} key={post.number} now={rest.now} post={post} />
+        {posts.length === 0 && <p class="mt-2 text-sm text-quiet">{empty}</p>}
+        {posts.map((post) => (
+            <PostView key={post.number} post={post} />
         ))}
         {children}
     </section>
 );
 
-export const Page = ({ answer, clock, data, now }: { answer: Answer; clock: Clock; data: PageData; now: number }) => {
+/** What every page has: its name on top, and at the bottom `note`, the product and who made this. */
+const Frame = ({ children, more, note, scene }: { children: ComponentChildren; more?: ComponentChildren; note: ComponentChildren; scene: Scene }) => {
+    const { hasCredit, home, language, name } = scene.data;
+
+    return (
+        <Show.Provider value={scene}>
+            <div class="mx-auto max-w-[940px] px-[clamp(20px,5vw,40px)]">
+                <Header />
+                <main>{children}</main>
+                <footer>
+                    <div class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
+                        {note}
+                        {home !== undefined && <a href={home}>{TEXTS[language].open(name)}</a>}
+                    </div>
+                    {more}
+                    {hasCredit && <Credit />}
+                </footer>
+            </div>
+        </Show.Provider>
+    );
+};
+
+const HowWeCheck = () => {
+    const { texts } = useShow();
+
+    return (
+        <details class="group pb-3 text-sm text-quiet">
+            <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                {texts.howQuestion}
+                <Chevron class="group-open:rotate-180" />
+            </summary>
+            <p class="mt-1 max-w-[62ch] text-pretty">{texts.howAnswer}</p>
+        </details>
+    );
+};
+
+const LastCheck = ({ at }: { at: string | null | undefined }) => {
+    const { clock, texts } = useShow();
+
+    return (
+        <span>
+            {texts.checked}{" "}
+            {typeof at === "string" && (
+                <>
+                    {texts.lastCheck} <Time value={at}>{clock.moment(at)}</Time> {clock.zone(at)}.
+                </>
+            )}
+        </span>
+    );
+};
+
+export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => {
+    const { data, now } = scene;
     const texts = TEXTS[data.language];
     const status = typeof answer === "object" ? answer : undefined;
     const isAhead = (post: Post): boolean => post.kind === "planned" && !isOver(post, now);
     const ahead = data.posts.filter((post) => isAhead(post)).toReversed();
     const behind = data.posts.filter((post) => !isAhead(post)).toSorted((a, b) => Number(isOver(a, now)) - Number(isOver(b, now)));
-    const shared = { clock, data, now };
+    const phase = status ? "known" : "none";
 
     return (
-        <div class="mx-auto max-w-[940px] px-[clamp(20px,5vw,40px)]">
-            <Header data={data} />
-            <main>
-                {data.view === "archive" ? (
-                    <>
-                        <h1 class="pt-11 pb-9 text-[clamp(2rem,6vw,3rem)] leading-none font-semibold tracking-[-0.04em] text-balance">{texts.archiveTitle}</h1>
-                        <Posts {...shared} empty={texts.nothingYet} posts={data.posts} title={texts.happened} />
-                    </>
-                ) : (
-                    <>
-                        <Say answer={answer} {...shared} />
-                        <Parts isAsking={answer === "asking"} status={status} {...shared} />
-                        {ahead.length > 0 && <Posts {...shared} posts={ahead} title={texts.planned} />}
-                        <Posts {...shared} empty={texts.nothingYet} posts={behind} title={texts.happened}>
-                            {data.hasArchive && (
-                                <p class="mt-6">
-                                    <a href="./archive.html">{texts.archive}</a>
-                                </p>
-                            )}
-                        </Posts>
-                    </>
+        <Frame more={<HowWeCheck />} note={<LastCheck at={status?.checkedAt} />} scene={scene}>
+            <Say answer={answer} />
+            <Parts parts={joinParts(data.parts, status)} phase={answer === "asking" ? "asking" : phase} />
+            {ahead.length > 0 && <Posts posts={ahead} title={texts.planned} />}
+            <Posts empty={texts.nothingYet} posts={behind} title={texts.happened}>
+                {data.hasArchive && (
+                    <p class="mt-6">
+                        <a href="./archive.html">{texts.archive}</a>
+                    </p>
                 )}
-            </main>
-            <footer>
-                <div class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
-                    {data.view === "archive" ? (
-                        <a href="./">{texts.back}</a>
-                    ) : (
-                        <span>
-                            {texts.checked}{" "}
-                            {typeof status?.checkedAt === "string" && (
-                                <>
-                                    {texts.lastCheck}{" "}
-                                    <Time clock={clock} value={status.checkedAt}>
-                                        {clock.moment(status.checkedAt)}
-                                    </Time>{" "}
-                                    {clock.zone}.
-                                </>
-                            )}
-                        </span>
-                    )}
-                    {data.home !== undefined && <a href={data.home}>{texts.open(data.name)}</a>}
-                </div>
-                {data.view === "now" && (
-                    <details class="group pb-3 text-sm text-quiet">
-                        <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
-                            {texts.howQuestion}
-                            <Chevron class="group-open:rotate-180" />
-                        </summary>
-                        <p class="mt-1 max-w-[62ch] text-pretty">{texts.howAnswer}</p>
-                    </details>
-                )}
-                {data.hasCredit && <Credit language={data.language} />}
-            </footer>
-        </div>
+            </Posts>
+        </Frame>
+    );
+};
+
+/** Every post there is. It asks nobody. */
+export const ArchivePage = (scene: Scene) => {
+    const { data } = scene;
+    const texts = TEXTS[data.language];
+
+    return (
+        <Frame note={<a href="./">{texts.back}</a>} scene={scene}>
+            <h1 class="pt-11 pb-9 text-[clamp(2rem,6vw,3rem)] leading-none font-semibold tracking-[-0.04em] text-balance">{texts.archiveTitle}</h1>
+            <Posts empty={texts.nothingYet} posts={data.posts} title={texts.happened} />
+        </Frame>
     );
 };

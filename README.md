@@ -28,7 +28,6 @@ Cloudflare account (the free plan) and a public GitHub repository.
 import { custom, definePage, http, secret, worker } from "@anolilab/plainstatus";
 
 export default definePage({
-    authors: ["octocat"], // nobody else's issues and comments are published
     checker: "https://example-status.you.workers.dev", // where worker.ts runs
     contact: "mailto:help@example.com", // "Something does not work for you? Tell us."
     id: "example",
@@ -40,13 +39,16 @@ export default definePage({
         { check: http("https://api.example.com/health", { headers: { authorization: secret("HEALTH_TOKEN") } }), id: "api", name: "API" },
         { about: "Pictures, PDF and tables.", check: worker("FILES", "/health"), group: "Files", id: "files", name: "Reading files" },
         // Search still works without its index, only worse: so it is "slow", not "down".
-        { check: custom(async (env) => ((await env.INDEX.describe()) ? "works" : "down")), failsAs: "slow", id: "search", name: "Search" },
+        { check: custom<{ INDEX: Vectorize }>(async (env) => ((await env.INDEX.describe()) ? "works" : "down")), failsAs: "slow", id: "search", name: "Search" },
     ],
-    repository: "example/status", // its issues are the posts
+    // The issues of this repository are the posts. Nobody else's are published.
+    posts: { authors: ["octocat"], repository: "example/status" },
     timeZone: "Europe/Berlin", // for the times of planned work
     url: "https://status.example.com",
 });
 ```
+
+Every check wants a 200 (`accept` for others) and follows no redirect: write the address it leads to. `init` does that for the first one.
 
 It answers `GET /example.json`: state words, times and minutes per day. Never an address, a status code or an error.
 
@@ -55,7 +57,8 @@ It answers `GET /example.json`: state words, times and minutes per day. Never an
 `npx plainstatus build` reads the issues and writes a folder of plain files: the page, an archive, an Atom feed and what is planned. The
 [workflow](template/.github/workflows/page.yml) does it on every change of an issue and publishes the folder on GitHub Pages.
 
-- The posts are in the HTML, so the page says something before any script runs. The script (16 KB) then asks your checker each minute, and nobody else.
+- The posts are in the HTML, so the page says something before any script runs. The script (17 KB) then asks your checker each minute, and
+  its own address every five whether there is a new post. Nobody else.
 - Tap, point at or tab to a day to see what was wrong and for how long, with a link to the post.
 - No cookies, nothing from other servers. GitHub sees the visitor's address, as for every page it hosts: say so in your privacy page.
 - At the bottom it says "Powered by plainstatus". `credit: false` takes that away.
@@ -71,8 +74,8 @@ It answers `GET /example.json`: state words, times and minutes per day. Never an
 | Close it as "not planned" | Nothing: the post is taken back |
 | Use the form [Planned work](template/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over |
 
-Links, `**bold**` and `` `code` `` are formatted, everything else stays text. A form with a time nobody can read is left out, and the workflow fails, so
-GitHub tells you.
+Links, `**bold**` and `` `code` `` are formatted, everything else stays text. Planned work with a time or a part nobody can read is left out,
+and the workflow fails, so GitHub tells you.
 
 ## The rules
 
@@ -80,8 +83,8 @@ GitHub tells you.
 | --- | --- |
 | Down | three failed minutes in a row, each tried twice |
 | Slow | it answered, but after more than five seconds (`slowAfter`), or says so itself (`read`) |
-| Works again | three good minutes in a row |
-| Unknown | no result for ten minutes: nothing outside could be reached, a rate limit answered, or a secret or binding is missing |
+| Works again | three good minutes in a row. Slow is not good |
+| Unknown | no result for ten minutes: nothing outside could be reached, a rate limit or a redirect answered, or a secret or binding is missing |
 | A post opens | ten failed minutes in a row. Several parts at once make one post |
 | A post closes | only if it opened it itself. One you closed stays as you left it |
 
@@ -104,7 +107,7 @@ not on the page.
 
 ## What it costs
 
-It is made for Cloudflare's free plan: up to 21 parts for one page, limited by the 50 outside calls a run may make. Whether a run also stays within the 10
+It is made for Cloudflare's free plan: up to 20 parts for one page, limited by the 50 outside calls and the minute a run may take. Whether a run also stays within the 10
 milliseconds of computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
 
 ## What it will not do

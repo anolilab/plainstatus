@@ -43,7 +43,8 @@
             -   "run": "pnpm example"
             -   "run": "pnpm lint:types"
             -   "run": "pnpm test"
-            -   "run": "npm publish"
+            # A version like 0.2.0-beta.1 must not become what everyone installs.
+            -   "run": "npm publish --tag \"$([[ \"$VERSION\" == *-* ]] && echo next || echo latest)\""
                 "env":
                     "NODE_AUTH_TOKEN": "${{ secrets.NPM_AUTH_TOKEN }}"
             -   "run": "gh release create \"v$VERSION\" --target \"$GITHUB_SHA\" --generate-notes"

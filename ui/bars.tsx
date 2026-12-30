@@ -1,15 +1,15 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import type { PageData, Post } from "../src/page.ts";
+import { DAY, DAYS_SHOWN } from "../src/limits.ts";
+import type { Post } from "../src/page.ts";
 import type { Day } from "../src/rules.ts";
-import { TEXTS } from "../src/texts.ts";
-import type { Clock } from "./clock.ts";
+import type { LivePart } from "./live.ts";
+import { useShow } from "./show.ts";
 
-export const DAYS = 90;
+/** Days that fit on a phone. */
 export const SHORT = 30;
 
-const DAY = 24 * 60 * 60_000;
 /** Half of what a finger needs. A bar is narrower, so a tap beside a day with a problem means that day. */
 const REACH = 22;
 
@@ -26,20 +26,7 @@ interface Open {
     x: number;
 }
 
-export interface Row {
-    days: Day[];
-    id: string;
-    name: string;
-}
-
-interface Properties {
-    clock: Clock;
-    data: PageData;
-    name: string;
-    now: number;
-    /** One part, or all of a group, which then share a row. */
-    rows: Row[];
-}
+type Row = Pick<LivePart, "days" | "id" | "name">;
 
 /** The worst of a day. Two parts that failed at once are not added up: nobody waited twice. */
 const mergeDays = (rows: Row[]): Map<string, Day> => {
@@ -72,8 +59,8 @@ const postsOn = (posts: Post[], rows: Row[], date: string, now: number): Post[] 
     );
 };
 
-const Card = ({ clock, data, date, now, rows }: Omit<Properties, "name"> & { date: string }) => {
-    const texts = TEXTS[data.language];
+const Card = ({ date, rows }: { date: string; rows: Row[] }) => {
+    const { clock, data, now, texts } = useShow();
     const posts = postsOn(data.posts, rows, date, now);
     const days = rows.map(({ days: all, name }) => {
         return { day: all.find((entry) => entry.day === date), name };
@@ -100,7 +87,7 @@ const Card = ({ clock, data, date, now, rows }: Omit<Properties, "name"> & { dat
 
     return (
         <div class="w-max max-w-[min(18rem,80vw)] rounded-lg border border-edge bg-page px-3 py-2 text-sm shadow-[0_4px_16px_rgb(0_0_0/12%)]">
-            <p class="font-medium">{clock.day(`${date}T12:00:00Z`)}</p>
+            <p class="font-medium">{clock.date(date)}</p>
             {lines.map((line, index) => (
                 <p key={index}>{line}</p>
             ))}
@@ -114,12 +101,12 @@ const Card = ({ clock, data, date, now, rows }: Omit<Properties, "name"> & { dat
 };
 
 /** The last days of a part. A day with a problem is a button. Every day answers to a pointer. */
-export const Bars = ({ clock, data, name, now, rows }: Properties) => {
-    const texts = TEXTS[data.language];
+export const Bars = ({ name, rows }: { name: string; /** One part, or all of a group, which then share a row. */ rows: Row[] }) => {
+    const { clock, now, texts } = useShow();
     const root = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState<Open>();
     const checked = mergeDays(rows);
-    const dates = Array.from({ length: DAYS }, (_, index) => new Date(now - (DAYS - 1 - index) * DAY).toISOString().slice(0, 10));
+    const dates = Array.from({ length: DAYS_SHOWN }, (_, index) => new Date(now - (DAYS_SHOWN - 1 - index) * DAY).toISOString().slice(0, 10));
 
     const show = (bar: HTMLElement | null | undefined, isHeld: boolean): void => {
         const date = bar?.dataset["day"];
@@ -207,7 +194,7 @@ export const Bars = ({ clock, data, name, now, rows }: Properties) => {
                 {dates.map((date, index) => {
                     const day = checked.get(date);
                     // A day that was not checked is a thin line, never a good day.
-                    const look = `relative flex-1 overflow-hidden rounded-[1px] bg-bar ${day ? "h-full" : "h-[3px]"} ${index < DAYS - SHORT ? "max-[30rem]:hidden" : ""} ${open?.date === date ? "outline-2 outline-ink" : ""}`;
+                    const look = `relative flex-1 overflow-hidden rounded-[1px] bg-bar ${day ? "h-full" : "h-[3px]"} ${index < DAYS_SHOWN - SHORT ? "max-[30rem]:hidden" : ""} ${open?.date === date ? "outline-2 outline-ink" : ""}`;
 
                     if (!isBad(day)) {
                         return <i class={look} data-day={date} key={date} />;
@@ -221,7 +208,7 @@ export const Bars = ({ clock, data, name, now, rows }: Properties) => {
                     return (
                         <button
                             aria-expanded={open?.date === date}
-                            aria-label={`${name}, ${clock.day(`${date}T12:00:00Z`)}: ${spoken}`}
+                            aria-label={`${name}, ${clock.date(date)}: ${spoken}`}
                             class={`${look} cursor-pointer`}
                             data-day={date}
                             key={date}
@@ -242,7 +229,7 @@ export const Bars = ({ clock, data, name, now, rows }: Properties) => {
                     data-card
                     style={{ left: `${String(open.x * 100)}%`, transform: `translateX(-${String(open.x * 100)}%)` }}
                 >
-                    <Card clock={clock} data={data} date={open.date} now={now} rows={rows} />
+                    <Card date={open.date} rows={rows} />
                 </div>
             )}
         </div>

@@ -5,17 +5,23 @@ import { once } from "node:events";
 import { join } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import type { Browser } from "playwright";
+import type { Browser, Page, Request } from "playwright";
 import { chromium, firefox, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const DEMO = "http://localhost:4321";
+import { dotFor } from "./dot.ts";
+
 const ENGINES = { chromium, firefox, webkit };
 const ENGINE = (process.env["ENGINE"] ?? "chromium") as keyof typeof ENGINES;
+const PORT = String(4331 + Object.keys(ENGINES).indexOf(ENGINE));
+const DEMO = `http://localhost:${PORT}`;
 const running = {} as { browser: Browser; demo: ChildProcess };
 
 beforeAll(async () => {
-    running.demo = spawn(process.execPath, [join(import.meta.dirname, "../scripts/demo.ts")], { stdio: ["ignore", "pipe", "inherit"] });
+    running.demo = spawn(process.execPath, [join(import.meta.dirname, "../scripts/demo.ts")], {
+        env: { ...process.env, PORT },
+        stdio: ["ignore", "pipe", "inherit"],
+    });
     running.browser = await ENGINES[ENGINE].launch();
 
     // It says its address when it listens.
@@ -32,26 +38,25 @@ afterAll(async () => {
 const MESSAGES = /^Messages, /u;
 const BAD_DAY = /^Chats and account, .*: Down 18/u;
 const WHAT_WAS = /Down: 18.minutes.*Sign-in failed for some people/u;
-const NOTHING_LOADED_FROM = /^(?!http:\/\/localhost:4321\/)/u;
 
 describe("the page", () => {
     it.each([
-        ["works", 1440, "light", "Example works."],
-        ["works", 390, "dark", "Example works."],
-        ["slow", 1100, "light", "AI answers are slow."],
-        ["slow", 320, "dark", "AI answers are slow."],
-        ["down", 768, "dark", "Reading documents: not working."],
-        ["planned", 1100, "light", "Planned work: Database."],
-        ["planned", 320, "light", "Planned work: Database."],
-        ["silent", 1100, "light", "We cannot check Example right now."],
-        ["unknown", 390, "light", "We cannot check every part right now."],
-        ["groups", 1920, "light", "Preview (Files): slow."],
-        ["groups", 390, "dark", "Preview (Files): slow."],
-        ["groups", 320, "light", "Preview (Files): slow."],
-        ["new", 768, "light", "Example works."],
-        ["german", 390, "dark", "AI answers are slow."],
-        ["works/archive.html", 390, "light", "Everything that happened"],
-    ] as const)("%s at %d px, %s", async (path, width, colorScheme, title) => {
+        ["works", 1440, "light", "Example works.", "works"],
+        ["works", 390, "dark", "Example works.", "works"],
+        ["slow", 1100, "light", "AI answers are slow.", "slow"],
+        ["slow", 320, "dark", "AI answers are slow.", "slow"],
+        ["down", 768, "dark", "Reading documents: not working.", "down"],
+        ["planned", 1100, "light", "Planned work: Database.", "planned"],
+        ["planned", 320, "light", "Planned work: Database.", "planned"],
+        ["silent", 1100, "light", "We cannot check Example right now.", "unknown"],
+        ["unknown", 390, "light", "We cannot check every part right now.", "unknown"],
+        ["groups", 1920, "light", "Preview (Files): slow.", "slow"],
+        ["groups", 390, "dark", "Preview (Files): slow.", "slow"],
+        ["groups", 320, "light", "Preview (Files): slow.", "slow"],
+        ["new", 768, "light", "Example works.", "works"],
+        ["german", 390, "dark", "AI answers are slow.", "slow"],
+        ["works/archive.html", 390, "light", "Everything that happened", "unknown"],
+    ] as const)("%s at %d px, %s", async (path, width, colorScheme, title, tone) => {
         const context = await running.browser.newContext({ colorScheme, timezoneId: "America/New_York", viewport: { height: 900, width } });
         const page = await context.newPage();
         const errors: string[] = [];
@@ -67,7 +72,7 @@ describe("the page", () => {
             }
         });
         page.on("request", (request) => {
-            if (NOTHING_LOADED_FROM.test(request.url())) {
+            if (!request.url().startsWith(`${DEMO}/`)) {
                 strangers.push(request.url());
             }
         });
@@ -79,7 +84,9 @@ describe("the page", () => {
             await page.screenshot({ fullPage: true, path: join(process.env["SHOTS"], `${path.replaceAll(/\W/gu, "-")}-${String(width)}-${colorScheme}.png`) });
         }
 
-        expect(await page.locator("link[rel=icon]").getAttribute("href")).toContain("data:image/svg");
+        // The tab says the same.
+        await expect.poll(async () => await page.locator("link[rel=icon]").getAttribute("href")).toBe(dotFor(tone));
+        expect(await page.title()).toContain(title);
 
         const { violations } = await new AxeBuilder({ page }).analyze();
 
@@ -88,6 +95,92 @@ describe("the page", () => {
         expect(errors).toEqual([]);
         expect(strangers).toEqual([]);
         await context.close();
+    });
+
+    describe("a tab that stays open", () => {
+        const pending = new Set<Request>();
+        /** Lets time pass, a minute at a time. The limit for an answer runs on the same clock, so open requests come to their end first. */
+        const pass = async (page: Page, minutes: number): Promise<void> => {
+            for (let minute = 0; minute < minutes; minute++) {
+                await page.clock.runFor(60_000);
+                await expect.poll(() => pending.size, { interval: 5 }).toBe(0);
+            }
+        };
+        const openPage = async () => {
+            const context = await running.browser.newContext({ timezoneId: "UTC" });
+            const page = await context.newPage();
+            const checker = { asked: 0, isAlive: true };
+
+            pending.clear();
+            page.on("request", (request) => pending.add(request));
+            page.on("requestfinished", (request) => pending.delete(request));
+            page.on("requestfailed", (request) => pending.delete(request));
+            await page.clock.install();
+            await page.route("**/works.json", async (route) => {
+                checker.asked += 1;
+
+                if (!checker.isAlive) {
+                    await route.abort();
+
+                    return;
+                }
+
+                const answer = (await (await route.fetch()).json()) as object;
+
+                await route.fulfill({ json: { ...answer, checkedAt: new Date(await page.evaluate("Date.now()")).toISOString() } });
+            });
+            await page.goto(`${DEMO}/works/`);
+            await page.getByRole("heading", { level: 1, name: "Example works." }).waitFor();
+
+            return { checker, context, page };
+        };
+        const hide = async (page: Page, isHidden: boolean): Promise<void> => {
+            await page.evaluate(
+                `Object.defineProperty(document, "hidden", { configurable: true, value: ${String(isHidden)} }); document.dispatchEvent(new Event("visibilitychange"))`,
+            );
+        };
+
+        it("does not keep an old state in the background", async () => {
+            const { checker, context, page } = await openPage();
+
+            checker.asked = 0;
+            await hide(page, true);
+            await pass(page, 11);
+            await expect.poll(() => checker.asked).toBe(2);
+            expect(await page.title()).toContain("Example works.");
+
+            checker.isAlive = false;
+            await pass(page, 16);
+            await expect.poll(async () => await page.title()).toContain("We cannot check Example right now.");
+            expect(await page.locator("link[rel=icon]").getAttribute("href")).toBe(dotFor("unknown"));
+            await context.close();
+        });
+
+        it("does not blame the product when the visitor has no network", async () => {
+            const { checker, context, page } = await openPage();
+
+            checker.isAlive = false;
+            await page.evaluate('Object.defineProperty(navigator, "onLine", { configurable: true, value: false })');
+            await pass(page, 5);
+            expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe("Example works.");
+            await pass(page, 9);
+            await expect.poll(async () => await page.getByRole("heading", { level: 1 }).textContent()).toBe("You seem to be offline.");
+            await context.close();
+        });
+
+        it("shows a new post", async () => {
+            const { context, page } = await openPage();
+            const post = { endsAt: null, kind: "problem", number: 9, parts: [], startsAt: new Date().toISOString(), title: "Letters are late", updates: [] };
+
+            await page.route("**/page.json", async (route) => {
+                const { builtAt, data } = (await (await route.fetch()).json()) as { builtAt: number; data: { posts: object[] } };
+
+                await route.fulfill({ json: { builtAt: builtAt + 1, data: { ...data, posts: [post, ...data.posts] } } });
+            });
+            await pass(page, 5);
+            await expect.poll(async () => await page.getByRole("heading", { level: 1 }).textContent()).toBe("Letters are late.");
+            await context.close();
+        });
     });
 
     describe("a day in the bars", () => {
@@ -177,6 +270,25 @@ describe("the page", () => {
             await page.locator("summary", { hasText: "Files" }).click();
             await page.locator("summary", { hasText: "Messages" }).focus();
             await page.keyboard.press("Enter");
+
+            expect(await page.getByText("Upload", { exact: true }).isVisible()).toBe(false);
+            expect(await page.getByText("Webhooks", { exact: true }).isVisible()).toBe(true);
+
+            // The next answer: now something else is in trouble.
+            await page.route("**/groups.json", async (route) => {
+                const { parts, ...rest } = (await (await route.fetch()).json()) as { parts: { id: string; state: string }[] };
+
+                await route.fulfill({
+                    json: {
+                        ...rest,
+                        parts: parts.map((part) => {
+                            return { ...part, state: part.id === "upload" ? "down" : "works" };
+                        }),
+                    },
+                });
+            });
+            await page.evaluate('dispatchEvent(new Event("online"))');
+            await page.getByText("Down: 1 of 3").waitFor();
 
             expect(await page.getByText("Upload", { exact: true }).isVisible()).toBe(false);
             expect(await page.getByText("Webhooks", { exact: true }).isVisible()).toBe(true);

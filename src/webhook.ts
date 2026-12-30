@@ -1,47 +1,55 @@
 /** Tells the owner, in a chat or anywhere else, that something went down and that it is over. */
 import type { Io } from "./checks.ts";
 import { USER_AGENT } from "./checks.ts";
-import type { PageConfig, Webhook } from "./config.ts";
-import { readableTime, titleOf } from "./posts.ts";
+import type { ResolvedPage, Webhook } from "./config.ts";
+import { durationOf, isOver, partsOf, readableTime, titleOf } from "./incident-text.ts";
 import type { Incident } from "./rules.ts";
+import { shouldTell } from "./rules.ts";
 import { TEXTS } from "./texts.ts";
 
 const TIMEOUT_MS = 5000;
+const JSON_TYPE = "application/json";
 
-const messageOf = (page: PageConfig, incident: Incident): string => {
-    const { duration, message } = TEXTS[page.language ?? "en"];
-    const title = titleOf(page, incident);
+const messageOf = (page: ResolvedPage, incident: Incident): string => {
+    const { message } = TEXTS[page.language];
 
-    return incident.endedAt === null
-        ? message.down(page.name, title, readableTime(page, incident.startedAt))
-        : message.over(page.name, title, readableTime(page, incident.endedAt), duration(Math.round((incident.endedAt - incident.startedAt) / 60_000)));
+    if (!isOver(incident)) {
+        return message.down(page.name, titleOf(page, incident), readableTime(page, incident.startedAt));
+    }
+
+    const end = readableTime(page, incident.endedAt);
+
+    return partsOf(page, incident).length === 0
+        ? message.gone(page.name, end)
+        : message.over(page.name, titleOf(page, incident), end, durationOf(page, incident));
 };
 
-const bodyOf = (format: Webhook["format"], page: PageConfig, incident: Incident): string => {
-    const text = `${messageOf(page, incident)} ${page.url}`;
-
-    switch (format) {
-        case "discord": {
-            // A name in the configuration must not call everyone.
-            return JSON.stringify({ allowed_mentions: { parse: [] }, content: text });
-        }
-        case "json": {
-            return JSON.stringify({
-                endedAt: incident.endedAt === null ? null : new Date(incident.endedAt).toISOString(),
+const FORMATS: Record<Webhook["format"], { body: (text: string, page: ResolvedPage, incident: Incident) => string; type: string }> = {
+    // A name in the configuration must not call everyone.
+    discord: { body: (text) => JSON.stringify({ allowed_mentions: { parse: [] }, content: text }), type: JSON_TYPE },
+    json: {
+        body: (text, page, { endedAt, parts, startedAt }) =>
+            JSON.stringify({
+                endedAt: endedAt === null ? null : new Date(endedAt).toISOString(),
                 page: page.id,
-                parts: incident.parts,
-                startedAt: new Date(incident.startedAt).toISOString(),
-                state: incident.endedAt === null ? "down" : "works",
+                parts,
+                startedAt: new Date(startedAt).toISOString(),
+                state: endedAt === null ? "down" : "works",
                 text,
                 url: page.url,
-            });
-        }
-        case "slack": {
-            return JSON.stringify({ text });
-        }
-        default: {
-            return text;
-        }
+            }),
+        type: JSON_TYPE,
+    },
+    slack: { body: (text) => JSON.stringify({ text }), type: JSON_TYPE },
+    text: { body: (text) => text, type: "text/plain; charset=utf-8" },
+};
+
+/** The errors of `fetch` can hold the whole address, and the log is no place for a secret. */
+const post = async (send: Io["fetch"], address: string, init: RequestInit): Promise<Response> => {
+    try {
+        return await send(address, init);
+    } catch {
+        throw new Error("The webhook does not answer, or its address is not one");
     }
 };
 
@@ -50,28 +58,28 @@ const bodyOf = (format: Webhook["format"], page: PageConfig, incident: Incident)
  * that gets lost can mean the same message twice: better than none.
  */
 export const sendMessage = async (
-    page: PageConfig,
+    page: ResolvedPage,
     env: Record<string, unknown>,
     incidents: Incident[],
     send: Io["fetch"],
     save: (incident: Incident) => Promise<void>,
 ): Promise<void> => {
-    const incident = incidents.find(({ endedAt, message }) => (message === "sent" ? endedAt !== null : message === "wanted"));
+    const incident = incidents.find((entry) => shouldTell(entry));
 
     if (!incident || !page.webhook) {
         return;
     }
 
-    const { format, url } = page.webhook;
-    const address = env[url.secret];
+    const { body, type } = FORMATS[page.webhook.format];
+    const address = env[page.webhook.url.secret];
 
     if (typeof address !== "string") {
-        throw new TypeError(`The webhook cannot be used: the Worker has no ${url.secret}`);
+        throw new TypeError(`The webhook cannot be used: the Worker has no ${page.webhook.url.secret}`);
     }
 
-    const response = await send(address, {
-        body: bodyOf(format, page, incident),
-        headers: { "content-type": format === "text" ? "text/plain; charset=utf-8" : "application/json", "user-agent": USER_AGENT },
+    const response = await post(send, address, {
+        body: body(`${messageOf(page, incident)} ${page.url}`, page, incident),
+        headers: { "content-type": type, "user-agent": USER_AGENT },
         method: "POST",
         signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -79,9 +87,8 @@ export const sendMessage = async (
     await response.body?.cancel();
 
     if (!response.ok) {
-        // Never its address: the log is no place for a secret.
         throw new Error(`The webhook answered ${String(response.status)}`);
     }
 
-    await save({ ...incident, message: incident.endedAt === null ? "sent" : "done" });
+    await save({ ...incident, message: isOver(incident) ? "done" : "sent" });
 };

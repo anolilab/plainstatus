@@ -1,26 +1,11 @@
 /** Turns the issues of the page's repository into posts. The repository is public: only what the named authors and the checker wrote is taken. */
-import type { PageConfig } from "./config.ts";
+import type { ResolvedPage } from "./config.ts";
+import type { CommentAnswer, IssueAnswer } from "./github.ts";
+import type { Marks } from "./marker.ts";
+import { LABEL, readMarks } from "./marker.ts";
 import type { Post, Update } from "./page.ts";
+import { isCalledOff } from "./page.ts";
 import type { Planned } from "./planned.ts";
-
-export interface IssueAnswer {
-    body: string | null;
-    closed_at: string | null;
-    created_at: string;
-    html_url?: string;
-    number: number;
-    pull_request?: unknown;
-    state_reason?: string | null;
-    title: string;
-    user: { login: string; type: string } | null;
-}
-
-export interface CommentAnswer {
-    body: string | null;
-    created_at: string;
-    issue_url: string;
-    user: { login: string; type: string } | null;
-}
 
 /** The headings of the issue forms, in every language there is. */
 const HEADINGS = {
@@ -36,11 +21,9 @@ const COMMENT = /<!--[\s\S]*?-->/gu;
 const HEADING = "### ";
 const LIST_MARK = /^[-*] /u;
 const TICKED = /^\[x\] /iu;
-const SEPARATOR = /[\n,]/u;
-const LOCAL_TIME = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/u;
-const FULL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
-const MARKER = /<!-- plainstatus:(\d+) ([a-z0-9,-]*) ?-->/u;
-const END_MARKER = /<!-- plainstatus-end:(\d+) -->/u;
+const LINE_BREAK = /\r?\n/u;
+/** The end after the minutes stands only with a zone, and is checked by whoever reads the whole. */
+const TIME = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})([:.\d]*(?:Z|[+-]\d{2}:\d{2}))?$/u;
 
 /** How far a zone's clocks are ahead at a moment. */
 const offsetOf = (time: number, timeZone: string): number => {
@@ -55,20 +38,20 @@ const offsetOf = (time: number, timeZone: string): number => {
 
 /** Reads `2027-01-03 06:00` as a time on the page's clocks, or a full time with its zone. */
 export const readTime = (text: string, timeZone: string): string | undefined => {
-    if (FULL_TIME.test(text)) {
-        return new Date(text).toISOString();
-    }
-
-    const [, year, month, day, hour, minute] = (LOCAL_TIME.exec(text) ?? []).map(Number);
-
-    if (year === undefined || month === undefined || day === undefined || hour === undefined || minute === undefined) {
-        return undefined;
-    }
-
+    const match = TIME.exec(text);
+    const [year = 0, month = 0, day = 0, hour = 0, minute = 0] = (match?.slice(1, 6) ?? []).map(Number);
     const written = Date.UTC(year, month - 1, day, hour, minute);
+    const date = new Date(written);
 
-    if (new Date(written).getUTCDate() !== day || hour > 23 || minute > 59) {
+    // 30 February would be read as 2 March, and a month 13 as the next year's first.
+    if (!match || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23 || minute > 59) {
         return undefined;
+    }
+
+    if (match[6] !== undefined) {
+        const full = new Date(text);
+
+        return Number.isNaN(full.getTime()) ? undefined : full.toISOString();
     }
 
     // Twice, as the first guess can lie on the other side of a change of the clocks.
@@ -77,8 +60,10 @@ export const readTime = (text: string, timeZone: string): string | undefined => 
     return new Date(written - offsetOf(guess, timeZone)).toISOString();
 };
 
-const sectionsOf = (body: string): { rest: string; sections: Partial<Record<keyof typeof HEADINGS, string>> } => {
-    const sections: Partial<Record<keyof typeof HEADINGS, string>> = {};
+type Sections = Partial<Record<keyof typeof HEADINGS, string>>;
+
+const sectionsOf = (body: string): { rest: string; sections: Sections } => {
+    const sections: Sections = {};
     const rest: string[] = [];
     let current: keyof typeof HEADINGS | undefined;
 
@@ -103,24 +88,90 @@ const sectionsOf = (body: string): { rest: string; sections: Partial<Record<keyo
 
     const filled = Object.entries(sections).map(([key, value]) => [key, value.trim() === EMPTY ? "" : value.trim()]);
 
-    return { rest: rest.join("\n").trim(), sections: Object.fromEntries(filled) as typeof sections };
+    return { rest: rest.join("\n").trim(), sections: Object.fromEntries(filled) as Sections };
 };
+
+interface Named {
+    ids: string[];
+    /** What names nothing here. */
+    unknown: string[];
+}
 
 /** Names or ids, or the name of a group for all its parts, as a list or with commas. A checkbox counts when it is ticked. */
-const partsOf = (page: PageConfig, text = ""): string[] => {
-    const words = new Set(
-        text
-            .split(SEPARATOR)
-            .filter((line) => !line.includes("[ ]"))
-            .map((line) => line.trim().replace(LIST_MARK, "").trim().replace(TICKED, "").trim().toLowerCase()),
-    );
+const partsOf = ({ parts }: ResolvedPage, text = ""): Named => {
+    const isNamed = (word: string): boolean => parts.some(({ group, id, name }) => [group, id, name].some((entry) => entry?.toLowerCase() === word));
+    const words = text
+        .split(LINE_BREAK)
+        .filter((line) => !line.includes("[ ]"))
+        .map((line) => line.trim().replace(LIST_MARK, "").trim().replace(TICKED, "").trim())
+        // A name can hold a comma itself.
+        .flatMap((line) => (isNamed(line.toLowerCase()) ? [line] : line.split(",").map((word) => word.trim())))
+        .filter(Boolean);
+    const named = new Set(words.map((word) => word.toLowerCase()));
 
-    return page.parts
-        .filter(({ group, id, name }) => [group, id, name].some((word) => word !== undefined && words.has(word.toLowerCase())))
-        .map(({ id }) => id);
+    return {
+        ids: parts
+            .filter(({ group, id, name }) => [group, id, name].some((entry) => entry !== undefined && named.has(entry.toLowerCase())))
+            .map(({ id }) => id),
+        unknown: words.filter((word) => !isNamed(word.toLowerCase())),
+    };
 };
 
-const timeOf = (match: RegExpExecArray | null): string | undefined => (match ? new Date(Number(match[1])).toISOString() : undefined);
+/** What the kinds of post differ in. */
+interface About extends Pick<Post, "endsAt" | "kind" | "parts" | "startsAt"> {
+    /** Something an author should repair, although the post appears. */
+    mistake?: string;
+}
+
+const nobodyIsCalled = (unknown: string[]): string => `no part is called ${unknown.map((word) => `"${word}"`).join(" or ")}`;
+
+const isoOf = (time: string): string => new Date(time).toISOString();
+
+/** The checker knows better than GitHub when it began and ended. An issue that somebody opened again is not over. */
+const automaticPost = (issue: IssueAnswer, { ids }: Named, { endedAt, parts: marked, startedAt }: Marks, page: ResolvedPage): About => {
+    return {
+        endsAt: issue.closed_at === null ? null : (endedAt ?? isoOf(issue.closed_at)),
+        kind: "problem",
+        // In the page's order, and without those that left the configuration.
+        parts: marked ? page.parts.filter(({ id }) => marked.includes(id)).map(({ id }) => id) : ids,
+        startsAt: startedAt ?? isoOf(issue.created_at),
+    };
+};
+
+/** A problem appears in any case: people need it now, and its parts can be repaired later. */
+const problemPost = (issue: IssueAnswer, { ids, unknown }: Named): About => {
+    return {
+        endsAt: issue.closed_at === null ? null : isoOf(issue.closed_at),
+        kind: "problem",
+        mistake: unknown.length > 0 ? `is on the page, but ${nobodyIsCalled(unknown)}` : undefined,
+        parts: ids,
+        startsAt: isoOf(issue.created_at),
+    };
+};
+
+/** Or what is wrong with it. Planned work silences the checks, so nothing in it is guessed. */
+const plannedPost = (issue: IssueAnswer, { ids, unknown }: Named, sections: Sections, timeZone: string): About | string => {
+    const startsAt = readTime(sections.starts ?? "", timeZone);
+    const endsAt = sections.ends ? readTime(sections.ends, timeZone) : null;
+
+    if (startsAt === undefined || endsAt === undefined) {
+        return "write its times like 2027-01-03 06:00";
+    }
+
+    if (endsAt !== null && endsAt <= startsAt) {
+        return "it ends before it starts";
+    }
+
+    if (unknown.length > 0) {
+        return nobodyIsCalled(unknown);
+    }
+
+    const closedAt = issue.closed_at === null ? null : isoOf(issue.closed_at);
+    // Work that ended early ends when its issue is closed. Closed later, it ended as planned.
+    const isEarly = closedAt !== null && (endsAt === null || closedAt < endsAt);
+
+    return { endsAt: isEarly ? closedAt : endsAt, kind: "planned", parts: ids, startsAt };
+};
 
 export interface Published {
     /** What an author should repair, in words. */
@@ -129,14 +180,16 @@ export interface Published {
 }
 
 /** Newest first. */
-export const postsFrom = (page: PageConfig, issues: IssueAnswer[], comments: CommentAnswer[]): Published => {
-    const authors = new Set((page.authors ?? []).map((name) => name.toLowerCase()));
+export const postsFrom = (page: ResolvedPage, issues: IssueAnswer[], comments: CommentAnswer[]): Published => {
+    const authors = new Set(page.posts?.authors.map((name) => name.toLowerCase()));
     const isAuthor = (user: IssueAnswer["user"]): boolean => user !== null && authors.has(user.login.toLowerCase());
     const mistakes: string[] = [];
 
     const posts = issues.flatMap((issue): Post[] => {
         const body = issue.body ?? "";
-        const isAutomatic = issue.user?.type === "Bot" && MARKER.test(body);
+        const marks = readMarks(body);
+        // The label as well, as the owner may rewrite the whole text.
+        const isAutomatic = issue.user?.type === "Bot" && (marks.startedAt !== undefined || issue.labels?.some(({ name }) => name === LABEL) === true);
 
         // Closed as "not planned" takes a post back.
         if (issue.pull_request || issue.state_reason === "not_planned" || !(isAutomatic || isAuthor(issue.user))) {
@@ -144,15 +197,26 @@ export const postsFrom = (page: PageConfig, issues: IssueAnswer[], comments: Com
         }
 
         const { rest, sections } = sectionsOf(body);
-        const timeZone = page.timeZone ?? "UTC";
-        const isPlanned = sections.starts !== undefined;
-        const starts = isPlanned ? readTime(sections.starts ?? "", timeZone) : (timeOf(MARKER.exec(body)) ?? issue.created_at);
-        const ends = sections.ends ? readTime(sections.ends, timeZone) : null;
+        const named = partsOf(page, sections.parts);
+        const name = `#${String(issue.number)} "${issue.title}"`;
+        let about: About | string;
 
-        if (starts === undefined || ends === undefined) {
-            mistakes.push(`#${String(issue.number)} "${issue.title}" is not on the page: write its times like 2027-01-03 06:00.`);
+        if (isAutomatic) {
+            about = automaticPost(issue, named, marks, page);
+        } else {
+            about = sections.starts === undefined ? problemPost(issue, named) : plannedPost(issue, named, sections, page.timeZone);
+        }
+
+        if (typeof about === "string") {
+            mistakes.push(`${name} is not on the page: ${about}.`);
 
             return [];
+        }
+
+        const { mistake, ...times } = about;
+
+        if (mistake !== undefined) {
+            mistakes.push(`${name} ${mistake}.`);
         }
 
         const written = [rest, sections.text].filter(Boolean).join("\n\n");
@@ -165,31 +229,17 @@ export const postsFrom = (page: PageConfig, issues: IssueAnswer[], comments: Com
                 })
                 .filter(({ text }) => text !== ""),
         ].toSorted((a, b) => b.at.localeCompare(a.at));
-        const closed = timeOf(END_MARKER.exec(body)) ?? (issue.closed_at === null ? null : new Date(issue.closed_at).toISOString());
-        // Work that ended early ends when its issue is closed. Closed later, it ended as planned.
-        const isEarly = closed !== null && (ends === null || closed < ends);
-        const marked = MARKER.exec(body)?.[2]?.split(",") ?? [];
 
-        return [
-            {
-                endsAt: isPlanned && !isEarly ? ends : closed,
-                kind: isPlanned ? "planned" : "problem",
-                number: issue.number,
-                parts: isAutomatic ? page.parts.filter(({ id }) => marked.includes(id)).map(({ id }) => id) : partsOf(page, sections.parts),
-                startsAt: new Date(starts).toISOString(),
-                title: issue.title.trim(),
-                updates,
-            },
-        ];
+        return [{ ...times, number: issue.number, title: issue.title.trim(), updates }];
     });
 
     return { mistakes, posts: posts.toSorted((a, b) => b.startsAt.localeCompare(a.startsAt)) };
 };
 
-/** What the checker must know: work that runs or is still to come. Work that was called off before it began ends before it starts. */
+/** What the checker must know: work that runs or is still to come. */
 export const plannedFrom = (posts: Post[], now: number): Planned[] =>
     posts
-        .filter(({ endsAt, kind, startsAt }) => kind === "planned" && (endsAt === null || (Date.parse(endsAt) > now && endsAt > startsAt)))
+        .filter((post) => post.kind === "planned" && !isCalledOff(post) && (post.endsAt === null || Date.parse(post.endsAt) > now))
         .map(({ endsAt, parts, startsAt }) => {
             return { endsAt, parts, startsAt };
         });

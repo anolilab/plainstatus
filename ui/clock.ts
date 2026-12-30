@@ -1,5 +1,7 @@
 /** Times in the page's language and on one zone's clocks: the page's own while it is built, then the visitor's. */
 export interface Clock {
+    /** The checker's days are days in UTC, wherever the visitor is. */
+    date: (day: string) => string;
     /** "12 December", with the year when it is another one. */
     day: (time: string) => string;
     /** Everything there is to say about a moment, with the visitor's zone and UTC. */
@@ -8,7 +10,8 @@ export interface Clock {
     moment: (time: string) => string;
     /** "from 3 January at 06:00 to 07:00" needs this: the time alone. */
     time: (time: string) => string;
-    zone: string;
+    /** What the zone is called at a moment, as it changes in summer. */
+    zone: (time: string) => string;
 }
 
 export const createClock = (language: string, timeZone: string, now: number): Clock => {
@@ -27,13 +30,18 @@ export const createClock = (language: string, timeZone: string, now: number): Cl
     const full = format({ dateStyle: "long", timeStyle: "long" });
     const utc = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
 
+    const zone = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" });
+    const isThisYear = (date: string): boolean => date.slice(0, 4) === new Date(now).toISOString().slice(0, 4);
+
     return {
+        date: (date) =>
+            new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC", ...(!isThisYear(date) && { year: "numeric" }) }).format(
+                new Date(date),
+            ),
         day,
         full: (moment) => `${full(moment)} (${utc.format(new Date(moment))} UTC)`,
         moment: (moment) => (dayWithYear(moment) === dayWithYear(now) ? time(moment) : `${day(moment)}, ${time(moment)}`),
         time,
-        zone:
-            new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" }).formatToParts(now).find(({ type }) => type === "timeZoneName")?.value ??
-            timeZone,
+        zone: (moment) => zone.formatToParts(new Date(moment)).find(({ type }) => type === "timeZoneName")?.value ?? timeZone,
     };
 };

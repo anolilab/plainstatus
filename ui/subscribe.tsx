@@ -1,12 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 
-import type { PageData } from "../src/page.ts";
-import { TEXTS } from "../src/texts.ts";
+import { useShow } from "./show.ts";
 
 const COPIED_FOR = 2000;
 
-const Line = ({ canCopy, language, text }: { canCopy: boolean; language: PageData["language"]; text: string }) => {
-    const texts = TEXTS[language];
+const Line = ({ canCopy, text }: { canCopy: boolean; text: string }) => {
+    const { texts } = useShow();
     const [isCopied, setIsCopied] = useState(false);
 
     useEffect(() => {
@@ -43,8 +42,8 @@ const Line = ({ canCopy, language, text }: { canCopy: boolean; language: PageDat
 };
 
 /** A feed is a file for programs: whoever clicks is told what to do with it. The browser opens and closes the panel itself, also without a script. */
-export const Subscribe = ({ data }: { data: PageData }) => {
-    const texts = TEXTS[data.language];
+export const Subscribe = () => {
+    const { data, texts } = useShow();
     const [canCopy, setCanCopy] = useState(false);
     const feed = new URL("feed.xml", data.url).href;
 
@@ -74,9 +73,9 @@ export const Subscribe = ({ data }: { data: PageData }) => {
                 role="dialog"
             >
                 <p>{texts.feedHow}</p>
-                <Line canCopy={canCopy} language={data.language} text={feed} />
+                <Line canCopy={canCopy} text={feed} />
                 <p class="mt-4">{texts.feedSlack}</p>
-                <Line canCopy={canCopy} language={data.language} text={`/feed subscribe ${feed}`} />
+                <Line canCopy={canCopy} text={`/feed subscribe ${feed}`} />
                 <p class="mt-4 text-sm text-quiet">
                     <a href="./feed.xml">{texts.feedOpen}</a>
                 </p>

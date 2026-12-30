@@ -5,10 +5,11 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLimit, timeoutFor, USER_AGENT } from "./checks.ts";
-import type { PageConfig, Webhook } from "./config.ts";
-import { custom, http, secret, worker } from "./config.ts";
+import type { ResolvedPage, Webhook } from "./config.ts";
+import { custom, http, resolvePage, secret, worker } from "./config.ts";
+import { postsFrom } from "./issues.ts";
 import type { CheckerEnv } from "./worker.ts";
-import { readStatus, tick } from "./worker.ts";
+import { CALLS, callsFor, createChecker, readStatus, tick } from "./worker.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 30, 23, 50);
@@ -22,6 +23,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 20
 
 interface Issue {
     body: string;
+    labels?: string[];
     number: number;
     state: string;
     title: string;
@@ -39,7 +41,7 @@ const world = {} as {
     env: CheckerEnv;
     github: GitHub;
     issues: Issue[];
-    page: PageConfig;
+    page: ResolvedPage;
     runtime: Miniflare;
     waits: number[];
 };
@@ -146,7 +148,7 @@ beforeEach(async () => {
         GITHUB_PRIVATE_KEY: privateKey.export({ format: "pem", type: "pkcs1" }).toString(),
         INDEX: { query: async () => [] },
     };
-    world.page = {
+    world.page = resolvePage({
         id: "example",
         name: "Example",
         parts: [
@@ -160,8 +162,8 @@ beforeEach(async () => {
             { check: worker("DOCUMENTS", "/health"), id: "documents", name: "Reading documents", problem: "Documents cannot be read" },
             { check: worker("BROWSER", "/health"), id: "browsing", name: "Browsing" },
             {
-                check: custom(async (env) => {
-                    await (env["INDEX"] as { query: () => Promise<unknown> }).query();
+                check: custom<{ INDEX: { query: () => Promise<unknown> } }>(async (env) => {
+                    await env.INDEX.query();
 
                     return "works";
                 }),
@@ -170,9 +172,9 @@ beforeEach(async () => {
                 name: "Knowledge",
             },
         ],
-        repository: "owner/status",
+        posts: { authors: ["octocat"], repository: "owner/status" },
         url: "https://status.example",
-    };
+    });
 });
 
 describe("a minute", () => {
@@ -247,11 +249,69 @@ describe("a minute", () => {
 
         world.page.parts[0] = { check: http(SITE, { headers: { "x-token": secret("SITE_TOKEN") } }), id: "site", name: "Website" };
         delete world.env["DOCUMENTS"];
+        delete world.env["INDEX"];
         await minutes(0, 3);
 
-        expect(await statesAt(3)).toMatchObject({ browsing: "works", documents: "unknown", site: "unknown" });
+        expect(await statesAt(3)).toMatchObject({ browsing: "works", documents: "unknown", knowledge: "unknown", site: "unknown" });
+        expect(log.mock.calls.flat()).toContain('Part "knowledge" cannot be checked: the Worker has no INDEX');
         expect(log.mock.calls.flat()).toContain('Part "site" cannot be checked: the Worker has no SITE_TOKEN');
         log.mockRestore();
+    });
+
+    it("does not call a part down that sends the visitor elsewhere, and tells the owner where", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+        const redirect = (): Response => new Response(null, { headers: { location: "/en?token=secret" }, status: 301 });
+
+        world.answers[BACKEND] = redirect;
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toMatchObject({ chats: "unknown", site: "works" });
+        expect(log.mock.calls[0]).toEqual(['Part "chats" cannot be checked: it redirects to https://backend.example/en. Write that address, or accept: [301]']);
+
+        // As before for those who say that a redirect is fine.
+        world.answers[SITE] = () => new Response(null, { status: 302 });
+        await minutes(3, 6);
+        expect(await statesAt(6)).toMatchObject({ site: "works" });
+        log.mockRestore();
+    });
+
+    it("asks no more of the outside than the free plan allows, in the worst minute", async () => {
+        const asked: string[] = [];
+
+        world.page.parts = Array.from({ length: 20 }, (_, index) => {
+            return { check: http(SITE), id: `p${String(index)}`, name: "Part" };
+        });
+        world.page.webhook = { format: "text", url: secret("WEBHOOK_URL") };
+        world.env["WEBHOOK_URL"] = "https://chat.example/";
+        // No part answers, the webhook does neither, and a post opens.
+        world.answers = { [OUTSIDE]: healthy };
+        const run = async (minute: number): Promise<void> => {
+            await tick(
+                world.page,
+                world.env,
+                START + minute * MINUTE,
+                {
+                    ...io,
+                    fetch: async (address, init) => {
+                        asked.push(address);
+
+                        return await io.fetch(address, init);
+                    },
+                },
+                LIMITS,
+            );
+        };
+
+        for (let minute = 0; minute < 9; minute++) {
+            await Promise.allSettled([run(minute)]);
+        }
+
+        asked.length = 0;
+        await Promise.allSettled([run(9)]);
+
+        expect(world.issues).toHaveLength(1);
+        expect(asked).toHaveLength(callsFor(20, 1));
+        expect(callsFor(20, 1)).toBeLessThanOrEqual(CALLS);
     });
 
     it("raises no alarm for planned work, also when the page cannot be read for a while", async () => {
@@ -312,6 +372,17 @@ describe("a minute", () => {
 
         expect(await statesAt(8)).toMatchObject({ chats: "works", models: "works", site: "works" });
         expect(await statesAt(13)).toMatchObject({ chats: "unknown", models: "unknown", site: "unknown" });
+    });
+
+    it("blames itself also when one part could not even be asked", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        world.page.parts[0] = { check: http(SITE, { headers: { "x-token": secret("SITE_TOKEN") } }), id: "site", name: "Website" };
+        world.answers = {};
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toMatchObject({ chats: "unknown", models: "unknown", site: "unknown" });
+        log.mockRestore();
     });
 
     it("calls the parts down when only they do not answer", async () => {
@@ -409,13 +480,13 @@ describe("a message", () => {
         listen("slack");
         await pass(0, 6);
         expect(told.map(({ body }) => JSON.parse(body) as unknown)).toEqual([
-            { text: "Example: Documents cannot be read. Since 30 December at 23:50 UTC. https://status.example" },
+            { text: "Example: Documents cannot be read. Since 30 December 2026 at 23:50 UTC. https://status.example/" },
         ]);
 
         world.env["DOCUMENTS"] = service(healthy);
         await pass(6, 12);
         expect(told).toHaveLength(2);
-        expect(told[1]?.body).toContain("Example works again since 30 December at 23:56 UTC, after 6\u{A0}minutes. It was: Documents cannot be read.");
+        expect(told[1]?.body).toContain("Example works again since 30 December 2026 at 23:56 UTC, after 6\u{A0}minutes. It was: Documents cannot be read.");
     });
 
     it.each([
@@ -435,15 +506,96 @@ describe("a message", () => {
         world.env["GITHUB_APP_ID"] = "42";
         await pass(0, 2);
 
-        for (let minute = 2; minute < 10; minute++) {
-            await expect(pass(minute, minute + 1, () => new Response(null, { status: 500 }))).rejects.toThrow("The webhook answered 500");
+        const errorOf = async (minute: number, answer: () => Response): Promise<string> => {
+            try {
+                await pass(minute, minute + 1, answer);
+
+                return "";
+            } catch (error) {
+                return String(error);
+            }
+        };
+
+        for (let minute = 2; minute < 9; minute++) {
+            expect(await errorOf(minute, () => new Response(null, { status: 500 }))).toBe("Error: The webhook answered 500");
         }
+
+        // What `fetch` says about an address it cannot use.
+        const refuse = (): Response => {
+            throw new TypeError("Invalid URL: https://chat.example/secret-path");
+        };
+
+        expect(await errorOf(9, refuse)).toBe("Error: The webhook does not answer, or its address is not one");
 
         expect(world.issues).toHaveLength(1);
 
         await pass(10, 12);
         expect(told).toHaveLength(9);
     });
+});
+
+describe("the Worker", () => {
+    const ask = async (path: string, env: CheckerEnv = world.env): Promise<Response> => {
+        const { fetch } = createChecker([world.page]);
+
+        return await fetch(
+            new Request(`https://checker.example${path}`) as unknown as Parameters<typeof fetch>[0],
+            env,
+            {} as unknown as Parameters<typeof fetch>[2],
+        );
+    };
+
+    it("answers for its page, to the page's own address only", async () => {
+        await minutes(0, 3);
+
+        const response = await ask("/example.json");
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get("access-control-allow-origin")).toBe("https://status.example");
+        expect(await response.json()).toMatchObject({ parts: [{ id: "site" }, {}, {}, {}, {}, {}] });
+        expect((await ask("/example")).status).toBe(404);
+        expect((await ask("/other.json")).status).toBe(404);
+    });
+
+    it("says that it cannot answer when its database is away", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+        const response = await ask("/example.json", { ...world.env, DB: {} as D1Database });
+
+        expect(response.status).toBe(503);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual({});
+        expect(log).toHaveBeenCalledOnce();
+        log.mockRestore();
+    });
+
+    it("checks every page, and names in one error all that went wrong", async () => {
+        const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => {
+            if (typeof address !== "string") {
+                throw new TypeError("only addresses are asked for here");
+            }
+
+            return await io.fetch(address, init ?? {});
+        });
+        const webhook: Webhook = { format: "text", url: secret("WEBHOOK_URL") };
+        const other = { ...world.page, id: "other", parts: world.page.parts.slice(0, 1), webhook: { ...webhook, url: secret("OTHER_URL") } };
+        const { scheduled } = createChecker([{ ...world.page, webhook }, other]);
+        const at = async (minute: number): Promise<void> => {
+            await scheduled(
+                { cron: "* * * * *", noRetry: () => undefined, scheduledTime: START + minute * MINUTE } as ScheduledController,
+                world.env,
+                {} as ExecutionContext,
+            );
+        };
+
+        world.answers[SITE] = down;
+        await minutes(0, 2);
+        await tick(resolvePage(other), world.env, START, io, LIMITS);
+        await tick(resolvePage(other), world.env, START + MINUTE, io, LIMITS);
+        await expect(at(2)).rejects.toThrow(
+            "The webhook cannot be used: the Worker has no WEBHOOK_URL; The webhook cannot be used: the Worker has no OTHER_URL",
+        );
+        send.mockRestore();
+    }, 30_000);
 });
 
 describe("a post", () => {
@@ -460,7 +612,7 @@ describe("a post", () => {
         expect(world.calls).toEqual([]);
 
         await minutes(9, 12);
-        expect(world.issues).toMatchObject([{ state: "open", title: "Documents cannot be read" }]);
+        expect(world.issues).toMatchObject([{ labels: ["plainstatus"], state: "open", title: "Documents cannot be read" }]);
 
         // The owner writes more into it.
         Object.assign(world.issues[0] ?? {}, { body: "We found it." });
@@ -469,7 +621,7 @@ describe("a post", () => {
 
         expect(world.issues).toMatchObject([
             {
-                body: "We found it.\n\nIt works again since 31 December at 00:02 UTC, after 12\u{A0}minutes.\n\n<!-- plainstatus-end:1798675320000 -->",
+                body: "We found it.\n\nIt works again since 31 December 2026 at 00:02 UTC, after 12\u{A0}minutes.\n\n<!-- plainstatus-end:1798675320000 -->",
                 state: "closed",
             },
         ]);
@@ -477,6 +629,52 @@ describe("a post", () => {
         world.calls = [];
         await minutes(15, 17);
         expect(world.calls).toEqual([]);
+    });
+
+    it("is read by the page as it was written by the checker", async () => {
+        const read = () =>
+            postsFrom(
+                world.page,
+                world.issues.map(({ body, number, state, title, user }) => {
+                    return {
+                        body,
+                        closed_at: state === "open" ? null : "2026-12-31T00:09:00Z",
+                        created_at: "2026-12-30T23:59:00Z",
+                        number,
+                        state: state === "open" ? "open" : "closed",
+                        title,
+                        user: { login: "app[bot]", type: user.type },
+                    };
+                }),
+                [],
+            ).posts;
+
+        world.env["BROWSER"] = service(down);
+        await minutes(0, 10);
+        expect(read()).toMatchObject([{ endsAt: null, parts: ["documents", "browsing"], startsAt: "2026-12-30T23:50:00.000Z" }]);
+
+        recover();
+        world.env["BROWSER"] = service(healthy);
+        await minutes(10, 14);
+        expect(read()).toMatchObject([{ endsAt: "2026-12-31T00:00:00.000Z" }]);
+    });
+
+    it("does not say that a part works again when it was only taken out", async () => {
+        await minutes(0, 10);
+        world.page.parts = world.page.parts.filter(({ id }) => id !== "documents");
+        await minutes(10, 12);
+
+        expect(world.issues[0]?.state).toBe("closed");
+        expect(world.issues[0]?.body).toContain("Since 31 December 2026 at 00:00 UTC we no longer check this.");
+        expect(world.issues[0]?.body).not.toContain("works again");
+    });
+
+    it("says what is wrong with the key, and not what is in it", async () => {
+        world.env["GITHUB_PRIVATE_KEY"] = "s3cret";
+        await minutes(0, 9);
+
+        await expect(minutes(9, 10)).rejects.toThrow("GITHUB_PRIVATE_KEY is not a private key");
+        await expect(minutes(10, 11)).rejects.not.toThrow("s3cret");
     });
 
     it("is not opened twice when GitHub's answer got lost", async () => {

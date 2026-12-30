@@ -2,6 +2,7 @@
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
+import { USER_AGENT } from "./checks.ts";
 import { definePage, http } from "./config.ts";
 import type { Language } from "./texts.ts";
 
@@ -16,6 +17,7 @@ export interface Answers {
     url: string;
 }
 
+const TIMEOUT_MS = 10_000;
 const NOT_IN_AN_ID = /[^a-z0-9]/u;
 const BEFORE_A_LETTER = /^[^a-z]+/u;
 const ACCENTS = /\p{M}/gu;
@@ -53,6 +55,27 @@ const exists = async (file: string): Promise<boolean> => {
     }
 };
 
+/**
+ * The address the checks should ask. They follow no redirect, and most sites send `example.com` on to `www.example.com` or to a language: so it is
+ * followed once, here.
+ */
+export const findAddress = async (
+    site: string,
+    send: (url: string, init: RequestInit) => Promise<Response>,
+): Promise<{ address: string; warning?: string }> => {
+    try {
+        const response = await send(site, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+
+        await response.body?.cancel();
+
+        const address = response.redirected ? response.url : site;
+
+        return response.status === 200 ? { address } : { address, warning: `${address} answers ${String(response.status)}, and only 200 counts as working` };
+    } catch {
+        return { address: site, warning: `${site} does not answer right now` };
+    }
+};
+
 /** Inside of quotes in TypeScript and JSON alike. */
 const quoted = (text: string): string => JSON.stringify(text).slice(1, -1);
 
@@ -63,12 +86,11 @@ export const init = async (template: string, folder: string, version: string, an
 
     // The same check as later, so nobody begins with a mistake.
     definePage({
-        authors: [answers.author],
         id,
         language: answers.language,
         name: answers.name,
         parts: [{ check: http(answers.site), id: "site", name: "Website" }],
-        repository: answers.repository,
+        posts: { authors: [answers.author], repository: answers.repository },
         timeZone: answers.timeZone,
         url: answers.url,
     });

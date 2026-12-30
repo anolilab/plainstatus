@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-import { appendFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import type { Render } from "./build.ts";
-import { buildSite } from "./build.ts";
-import type { PageConfig } from "./config.ts";
+import { buildSite, writeSite } from "./build.ts";
+import type { PageConfig, ResolvedPage } from "./config.ts";
+import { resolvePage } from "./config.ts";
 import { readIssues } from "./github.ts";
 import type { Answers } from "./init.ts";
-import { init } from "./init.ts";
+import { findAddress, init } from "./init.ts";
 import { watch } from "./watch.ts";
 
 const HELP = `plainstatus init [folder]    Writes everything a new status page needs. It asks what it must know.
@@ -46,37 +47,36 @@ const QUESTIONS = [
     ["author", "Which GitHub account writes the posts?", "octocat"],
 ] as const;
 
-type Page = PageConfig & { checker: string; repository: string };
+type Page = Required<Pick<ResolvedPage, "answer" | "posts">> & ResolvedPage;
 
 const inPackage = (path: string): string => fileURLToPath(new URL(path, import.meta.url).href);
 
 const readPage = async (file: string): Promise<Page> => {
-    const { default: page } = (await import(pathToFileURL(resolve(file)).href)) as { default: PageConfig };
+    const { default: config } = (await import(pathToFileURL(resolve(file)).href)) as { default: PageConfig };
+    const page = resolvePage(config);
 
-    if (page.checker === undefined || page.repository === undefined) {
-        throw new Error(`${file} needs "checker" and "repository" for the page`);
+    if (page.answer === undefined || page.posts === undefined) {
+        throw new Error(`${file} needs "checker" and "posts" for the page`);
     }
 
-    if (page.checker.includes("YOUR-SUBDOMAIN")) {
+    if (page.answer.includes("your-subdomain")) {
         throw new Error(`Write the checker's address into ${file} first. "npm run deploy" says it in its last line`);
     }
 
-    return { ...page, checker: page.checker, repository: page.repository };
+    return { ...page, answer: page.answer, posts: page.posts };
 };
 
 const build = async (configFile: string, out: string): Promise<void> => {
     const page = await readPage(configFile);
     const assets = inPackage("page");
     const { render } = (await import(pathToFileURL(join(assets, "server.js")).href)) as { render: Render };
-    const { files, mistakes } = buildSite(page, await readIssues(page.repository, process.env["GITHUB_TOKEN"]), {
+    const { files, mistakes } = buildSite(page, await readIssues(page.posts.repository, process.env["GITHUB_TOKEN"]), {
         logo: page.logo === undefined ? undefined : await readFile(resolve(dirname(configFile), page.logo), "utf8"),
         now: Date.now(),
         render,
     });
 
-    await mkdir(out, { recursive: true });
-    await cp(join(assets, "assets"), join(out, "assets"), { recursive: true });
-    await Promise.all(Object.entries(files).map(async ([name, content]) => await writeFile(join(out, name), content)));
+    await writeSite(out, join(assets, "assets"), files);
 
     // The rest is published all the same. The workflow fails after that, so GitHub tells the author.
     for (const mistake of mistakes) {
@@ -127,7 +127,13 @@ const askAll = async (given: Values): Promise<Answers> => {
 
 const start = async (folder: string, given: Values): Promise<void> => {
     const { version } = JSON.parse(await readFile(inPackage("../package.json"), "utf8")) as { version: string };
-    const files = await init(inPackage("../template"), folder, `^${version}`, await askAll(given));
+    const answers = await askAll(given);
+    const { address, warning } = await findAddress(answers.site, fetch);
+    const files = await init(inPackage("../template"), folder, `^${version}`, { ...answers, site: address });
+
+    if (warning !== undefined) {
+        console.log(`\nLook at the check in status.config.ts: ${warning}\n`);
+    }
 
     console.log(`Wrote ${String(files.length)} files to ${resolve(folder)}\n\nREADME.md says what to do next. It begins with: npm install`);
 };

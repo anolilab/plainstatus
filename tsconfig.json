@@ -20,8 +20,5 @@
         "src",
         "scripts",
         "ui/*.browser.test.ts"
-    ],
-    "exclude": [
-        "example/dist"
     ]
 }
