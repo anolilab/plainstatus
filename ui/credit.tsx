@@ -1,10 +1,8 @@
 import { useShow } from "./show.ts";
 
 /** Who made the page. `brand: { credit: false }` in the configuration takes it away. */
-export const Credit = ({ isBeside }: { isBeside: boolean }) => (
-    <p
-        class={`flex min-h-8 items-center gap-2 pointer-coarse:min-h-11 ${isBeside ? "min-[30.01rem]:absolute min-[30.01rem]:top-0 min-[30.01rem]:right-0" : ""}`}
-    >
+export const Credit = () => (
+    <p class="flex flex-wrap items-center justify-center gap-x-2 border-t border-line py-3 text-sm text-quiet">
         {useShow().texts.powered_by()}
         <a class="inline-flex min-h-6 items-center gap-1.5 font-medium text-ink no-underline hover:underline" href="https://github.com/anolilab/plainstatus">
             {/* The mark of Anolilab, as on anolilab.com. */}
@@ -16,6 +14,10 @@ export const Credit = ({ isBeside }: { isBeside: boolean }) => (
                 <path d="M46.8947 81.4579C43.5947 84.2368 41.1632 86.8421 41.6842 87.1895C42.2053 87.5368 48.2842 90.1421 55.2316 92.9211L67.9105 97.9579L75.5526 89.2737C79.721 84.5842 83.1947 80.2421 83.3684 79.7211C83.3684 78.679 65.4789 76.4211 57.4895 76.4211C55.0579 76.4211 50.1947 78.8526 46.8947 81.4579Z" />
             </svg>
             plainstatus
+        </a>
+        <span aria-hidden="true">·</span>
+        <a class="inline-flex min-h-6 items-center no-underline hover:underline" href="https://anolilab.com">
+            anolilab.com
         </a>
     </p>
 );

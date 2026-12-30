@@ -11,6 +11,7 @@ import type { Answer } from "./say.ts";
 import { freshen, isOutdated, say } from "./say.ts";
 import { render } from "./server.tsx";
 
+const OURS = /plainstatus|anolilab/u;
 const MARKUP = /<(?:img|script|a) /u;
 const NOW = Date.UTC(2026, 11, 30, 12);
 const clock = createClock("en", "UTC", NOW);
@@ -266,7 +267,7 @@ describe("the built page", () => {
         expect(html).toContain("We found it.");
         expect(html.match(/<script/gu)).toHaveLength(2);
         expect(html).toContain("plainstatus</a>");
-        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } }).toLowerCase()).not.toContain("plainstatus");
+        expect(render({ builtAt: NOW, data: { ...data, hasCredit: false } }).toLowerCase()).not.toMatch(OURS);
         expect(html).toContain("connect-src 'self' https://checker.example;");
     });
 

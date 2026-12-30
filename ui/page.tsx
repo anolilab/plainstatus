@@ -229,13 +229,8 @@ const Frame = ({ children, more, note, scene }: { children: ComponentChildren; m
                             </span>
                         )}
                     </div>
-                    {(more !== undefined || hasCredit) && (
-                        // The credit stands beside the question, and the answer goes below both, over the whole width.
-                        <div class="relative pb-4 text-sm text-quiet">
-                            {more}
-                            {hasCredit && <Credit isBeside={more !== undefined} />}
-                        </div>
-                    )}
+                    {more}
+                    {hasCredit && <Credit />}
                 </footer>
             </div>
         </Show.Provider>
@@ -246,7 +241,7 @@ const HowWeCheck = () => {
     const { texts } = useShow();
 
     return (
-        <details class="group">
+        <details class="group pb-3 text-sm text-quiet">
             <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
                 {texts.how_question()}
                 <Chevron class="group-open:rotate-180" />
