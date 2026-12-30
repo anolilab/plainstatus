@@ -41,25 +41,32 @@ const Logo = ({ name, source }: { /** When the logo is all that says it. */ name
     return <img alt={name ?? ""} class={`${size} w-auto`} src={source.startsWith("data:") ? source : `data:image/svg+xml,${encodeURIComponent(source)}`} />;
 };
 
-const Header = () => {
+/** The logo and the name, as they stand on top and in the footer. */
+const Brand = () => {
     const { data, texts } = useShow();
 
     return (
-        <header class="flex items-center justify-between gap-4 py-[18px] text-[0.9375rem]">
-            <a class="flex min-w-0 items-center gap-2 font-semibold no-underline" href="./">
-                {data.logo !== undefined && <Logo name={data.logoHasName ? data.name : undefined} source={data.logo} />}
-                <span class={data.logoHasName ? "flex-none" : "min-w-0 wrap-anywhere"}>
-                    {!data.logoHasName && `${data.name} `}
-                    <span class={`font-normal text-quiet ${data.logoHasName ? "max-[22rem]:sr-only" : ""}`}>{texts.status()}</span>
-                </span>
-            </a>
-            <span class="flex flex-none items-center gap-1">
-                <LanguageSwitch />
-                <Subscribe />
+        <>
+            {data.logo !== undefined && <Logo name={data.logoHasName ? data.name : undefined} source={data.logo} />}
+            <span class={data.logoHasName ? "flex-none" : "min-w-0 wrap-anywhere"}>
+                {!data.logoHasName && `${data.name} `}
+                <span class={`font-normal text-quiet ${data.logoHasName ? "max-[22rem]:sr-only" : ""}`}>{texts.status()}</span>
             </span>
-        </header>
+        </>
     );
 };
+
+const Header = () => (
+    <header class="flex items-center justify-between gap-4 py-[18px] text-[0.9375rem]">
+        <a class="flex min-w-0 items-center gap-2 font-semibold no-underline" href="./">
+            <Brand />
+        </a>
+        <span class="flex flex-none items-center gap-1">
+            <LanguageSwitch />
+            <Subscribe />
+        </span>
+    </header>
+);
 
 const Say = ({ answer }: { answer: Answer }) => {
     const show = useShow();
@@ -219,31 +226,45 @@ const Posts = ({ children, empty, posts, title }: { children?: ComponentChildren
     </section>
 );
 
-/** What every page has: its name on top, and at the bottom `note`, the product and who made this. */
+/** The page's width. The footer's shade goes from edge to edge, and what stands on it does not. */
+const COLUMN = "mx-auto w-full max-w-[940px] px-[clamp(20px,5vw,40px)]";
+
+/** What every page has: its name on top, and at the bottom the product, `note` and who made this. */
 const Frame = ({ children, more, note, scene }: { children: ComponentChildren; more?: ComponentChildren; note: ComponentChildren; scene: Scene }) => {
     const { hasCredit, home, links = [], name } = scene.data;
 
     return (
         <Show.Provider value={scene}>
-            <div class="mx-auto max-w-[940px] px-[clamp(20px,5vw,40px)]">
-                <Header />
-                <main>{children}</main>
-                <footer>
-                    <div class="flex flex-wrap justify-between gap-x-5 gap-y-1.5 border-t border-line py-[18px] text-sm text-quiet">
-                        {note}
-                        {(home !== undefined || links.length > 0) && (
-                            <span class="flex flex-wrap gap-x-5 gap-y-1.5">
-                                {home !== undefined && <a href={home}>{scene.texts.open({ name })}</a>}
-                                {links.map(({ text, url }) => (
-                                    <a href={url} key={url} lang={scene.language === scene.data.language ? undefined : scene.data.language}>
-                                        {text}
-                                    </a>
-                                ))}
-                            </span>
-                        )}
+            {/* As wide as the window, also below a scrollbar: so nothing moves sideways when one comes. */}
+            <div class="flex min-h-dvh w-screen flex-col">
+                <div class={`${COLUMN} flex-1`}>
+                    <Header />
+                    <main>{children}</main>
+                </div>
+                {/* A brand's accent can be read on the page, but maybe not on this shade, so links have the colour of the text. */}
+                <footer class="border-t border-line bg-step text-sm text-quiet [--color-accent:var(--color-ink)]">
+                    <div class={`${COLUMN} pt-7 pb-6`}>
+                        <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                            <p class="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold text-ink">
+                                <Brand />
+                            </p>
+                            {(home !== undefined || links.length > 0) && (
+                                <span class="flex flex-wrap gap-x-5 gap-y-1.5">
+                                    {home !== undefined && <a href={home}>{scene.texts.open({ name })}</a>}
+                                    {links.map(({ text, url }) => (
+                                        <a href={url} key={url} lang={scene.language === scene.data.language ? undefined : scene.data.language}>
+                                            {text}
+                                        </a>
+                                    ))}
+                                </span>
+                            )}
+                        </div>
+                        <div class="mt-3.5">
+                            {note}
+                            {more}
+                        </div>
+                        {hasCredit && <Credit />}
                     </div>
-                    {more}
-                    {hasCredit && <Credit />}
                 </footer>
             </div>
         </Show.Provider>
@@ -254,7 +275,7 @@ const HowWeCheck = () => {
     const { texts } = useShow();
 
     return (
-        <details class="group pb-3 text-sm text-quiet">
+        <details class="group">
             <summary class="flex min-h-8 w-fit pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
                 {texts.how_question()}
                 <Chevron class="group-open:rotate-180" />
