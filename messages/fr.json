@@ -32,6 +32,7 @@
     "how_answer": "Nous interrogeons chaque partie une fois par minute. Une seule vérification échouée ne change rien : une partie est en panne après trois mauvaises minutes de suite, et fonctionne de nouveau après trois bonnes. Un problème court, ou qui ne touche que quelques personnes, n’apparaît pas ici. Quand nous ne pouvons pas vérifier, cette page le dit.",
     "how_question": "Comment vérifions-nous ?",
     "is_down": "{name} ne fonctionne pas.",
+    "language": "Langue",
     "last_check": "Dernière vérification :",
     "last_problem": "Dernier problème : {day}, {duration}.",
     "message_down": "{name} : {title}. Depuis le {since}.",

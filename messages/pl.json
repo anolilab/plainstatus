@@ -32,6 +32,7 @@
     "how_answer": "Każdą część sprawdzamy raz na minutę. Jeden nieudany test niczego nie zmienia: część nie działa po trzech złych minutach z rzędu, a działa znowu po trzech dobrych. Krótkiego problemu albo takiego, który dotyczy tylko kilku osób, tu nie widać. Gdy nie możemy sprawdzać, ta strona o tym mówi.",
     "how_question": "Jak sprawdzamy?",
     "is_down": "{name} nie działa.",
+    "language": "Język",
     "last_check": "Ostatni test:",
     "last_problem": "Ostatni problem: {day}, {duration}.",
     "message_down": "{name}: {title}. Od {since}.",

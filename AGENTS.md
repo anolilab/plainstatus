@@ -50,7 +50,7 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
   called `.gitignore` never gets into an npm package, so it is `gitignore` there.
 - **A secret is never logged**, a webhook's address included: `fetch` puts it into its errors. The log shows an error's message only, not what is inside.
 - **Every word stands in `messages/<language>.json`**, never in the code. `pnpm texts` turns the files into functions (`src/paraglide`, not in Git), and
-  so do `install`, `build` and `test`. The page loads its own language only, so nothing in `ui/` but `server.tsx` may import `TEXTS`.
+  so do `install`, `build` and `test`. A visitor can switch the language: what the owner wrote stays, and carries its own `lang` (`useOwnLanguage`). The page loads its own language only, so nothing in `ui/` but `server.tsx` may import `TEXTS`.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.
 
 ## COMMANDS

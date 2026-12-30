@@ -18,7 +18,7 @@ export const render = ({ builtAt, data }: Built): string => {
     const texts = TEXTS[data.language];
     const title = `${data.name} ${texts.status()}`;
     const source = JSON.stringify({ builtAt, data }).replaceAll("<", String.raw`\u003c`);
-    const scene = { clock: createClock(data.language, data.timeZone, builtAt), data, now: builtAt, texts };
+    const scene = { clock: createClock(data.language, data.timeZone, builtAt), data, language: data.language, now: builtAt, texts };
     // Only its own files, and the checker. The bars' heights are set by the script, which this allows.
     const policy = `default-src 'none'; connect-src 'self' ${new URL(data.answer).origin}; font-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'`;
 

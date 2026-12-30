@@ -158,6 +158,42 @@ describe("the page", () => {
         await page.close();
     });
 
+    it("speaks the language the visitor picks, also on the next visit, and tells nobody", async () => {
+        const context = await running.browser.newContext({ timezoneId: "UTC" });
+        const page = await context.newPage();
+        const heading = page.getByRole("heading", { level: 1 });
+        const asked: string[] = [];
+
+        page.on("request", (request) => {
+            asked.push(new URL(request.url()).pathname);
+        });
+        await page.goto(`${DEMO}/slow/`);
+        await heading.filter({ hasText: "AI answers are slow." }).waitFor();
+        expect(asked.filter((path) => path.endsWith("/de.js"))).toEqual([]);
+
+        const { violations } = await new AxeBuilder({ page }).analyze();
+
+        expect(violations.map(({ id }) => id)).toEqual([]);
+        await page.getByRole("combobox", { name: "Language" }).selectOption({ label: "Deutsch" });
+        await page.getByText("Alles andere funktioniert.").waitFor();
+        expect(await page.locator("html").getAttribute("lang")).toBe("de");
+        // What the owner wrote is not translated, and says so.
+        expect(await heading.locator("[lang]").getAttribute("lang")).toBe("en");
+        expect(await context.cookies()).toEqual([]);
+
+        await page.goto(`${DEMO}/slow/archive.html`);
+        await page.getByRole("heading", { level: 1, name: "Alles, was war" }).waitFor();
+        await expect.poll(async () => await page.title()).toContain("Alles, was war");
+
+        // Back to its own, which has to be remembered as well.
+        await page.getByRole("combobox", { name: "Sprache" }).selectOption("en");
+        await page.getByRole("heading", { level: 1, name: "Everything that happened" }).waitFor();
+        await page.goto(`${DEMO}/slow/`);
+        await page.getByText("All else works.").waitFor();
+        expect(await page.locator("html").getAttribute("lang")).toBe("en");
+        await context.close();
+    });
+
     describe("a tab that stays open", () => {
         const pending = new Set<Request>();
         /** Lets time pass, a minute at a time. The limit for an answer runs on the same clock, so open requests come to their end first. */
