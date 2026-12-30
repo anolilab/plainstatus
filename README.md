@@ -1,6 +1,6 @@
 <picture>
-    <source media="(max-width: 543px)" srcset="docs/images/hero-narrow.webp" />
-    <img src="docs/images/hero.webp" width="100%" alt="Up, down, or we don’t know. Below it the last ninety days as bars: one had a problem, and four were not checked." />
+    <source media="(max-width: 543px)" srcset="docs/images/hero-narrow.svg" />
+    <img src="docs/images/hero.svg" width="100%" alt="Up, down, or we don’t know. Below it the last ninety days as bars: one had a problem, and four were not checked." />
 </picture>
 
 # plainstatus
@@ -16,8 +16,8 @@ A status page that does not guess. It checks your product every minute, says in 
 People open a status page with one question. The answer stands on top, in words. Below it, each part has its last 90 days: tap one to see what was wrong and for how long.
 
 <picture>
-    <source media="(max-width: 543px)" srcset="docs/images/page-narrow.webp" />
-    <img src="docs/images/page.webp" width="100%" alt="The page of an example product. It says: AI answers are slow, since 32 minutes, with what the team wrote about it and: All else works. Below it the parts, each with a row of days." />
+    <source media="(max-width: 543px)" srcset="docs/images/page-narrow.svg" />
+    <img src="docs/images/page.svg" width="100%" alt="The page of an example product. It says: AI answers are slow, since 32 minutes, with what the team wrote about it and: All else works. Below it the parts, each with a row of days." />
 </picture>
 
 ## It does not cry wolf
@@ -25,8 +25,8 @@ People open a status page with one question. The answer stands on top, in words.
 One failed check changes nothing. And when the checks themselves are in trouble, the page says “unknown”, never “down”: a rate limit, a missing secret or a checker without a network are not your outage.
 
 <picture>
-    <source media="(max-width: 543px)" srcset="docs/images/minutes-narrow.webp" />
-    <img src="docs/images/minutes.webp" width="100%" alt="Three failed minutes in a row, each tried twice, before it says down. One failed minute: works. Three in a row: down. The checks themselves stopped: unknown." />
+    <source media="(max-width: 543px)" srcset="docs/images/minutes-narrow.svg" />
+    <img src="docs/images/minutes.svg" width="100%" alt="Three failed minutes in a row, each tried twice, before it says down. One failed minute: works. Three in a row: down. The checks themselves stopped: unknown." />
 </picture>
 
 ## Posts are GitHub issues
@@ -34,8 +34,8 @@ One failed check changes nothing. And when the checks themselves are in trouble,
 Open an issue and it is on the page, also from your phone. A comment is an update, and closing it is the end. When something is down for ten minutes, a post opens by itself, and closes when it is over.
 
 <picture>
-    <source media="(max-width: 543px)" srcset="docs/images/issue-narrow.webp" />
-    <img src="docs/images/issue.webp" width="100%" alt="On the left an issue with a comment: Letters are late. We found it, all of them are out by three. On the right the page: Letters are late, with the comment below it and: All else works." />
+    <source media="(max-width: 543px)" srcset="docs/images/issue-narrow.svg" />
+    <img src="docs/images/issue.svg" width="100%" alt="On the left an issue with a comment: Letters are late. We found it, all of them are out by three. On the right the page: Letters are late, with the comment below it and: All else works." />
 </picture>
 
 ## Set it up
@@ -49,8 +49,8 @@ npx @anolilab/plainstatus init
 It asks two questions, and Enter is enough for the others. Then it puts everything online: the checker on Cloudflare, the page on GitHub Pages, and, with two clicks in your browser, a GitHub App that opens the posts. It asks before anything goes to GitHub. When a step goes wrong, repair it and run `npm run setup`: it goes on from there.
 
 <picture>
-    <source media="(max-width: 543px)" srcset="docs/images/setup-narrow.webp" />
-    <img src="docs/images/setup.webp" width="100%" alt="A terminal. The command asks for the name and the address of the product, deploys the checker, creates the repository, installs the App, and says where the page is." />
+    <source media="(max-width: 543px)" srcset="docs/images/setup-narrow.svg" />
+    <img src="docs/images/setup.svg" width="100%" alt="A terminal. The command asks for the name and the address of the product, deploys the checker, creates the repository, installs the App, and says where the page is." />
 </picture>
 
 ## Also in plainstatus

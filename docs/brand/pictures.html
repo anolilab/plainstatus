@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en">
     <!--
-        The pictures of the README, one <section> each, in the look of the page itself. `pnpm pictures` draws them. Everything in them is invented; no
-        prices and no limits, they change.
+        The pictures of the README, one <section> each, in the look of the page itself. `pnpm pictures` turns them into SVG: boxes with plain
+        colours and round corners, borders, text and the photo of the page. It knows nothing else, so no shadows and no gradients. Everything in
+        them is invented; no prices and no limits, they change.
     -->
     <head>
         <meta charset="utf-8" />
@@ -15,16 +16,26 @@
                 src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
             }
 
+            @font-face {
+                font-family: "Geist Mono";
+                font-weight: 100 900;
+                src: url("../../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2");
+            }
+
             :root {
-                --ink: #0e0f11;
-                --paper: #f4f4f2;
-                --quiet: #5c5d61;
-                --line: #dcdcd9;
-                --bar: #a9aaad;
+                color-scheme: light dark;
+                --text: light-dark(#0e0f11, #f4f4f2);
+                --sheet: light-dark(#fff, #131518);
+                --quiet: light-dark(#5c5d61, #a6a8ad);
+                --line: light-dark(#dcdcd9, #33363c);
+                --bar: light-dark(#a9aaad, #55585f);
+                --down: light-dark(oklch(0.5 0.22 25), oklch(0.78 0.17 25));
                 --bad: oklch(0.5 0.22 25);
-                --warn: oklch(0.76 0.17 68);
-                --ok: #047857;
-                --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+                --warn: light-dark(oklch(0.76 0.17 68), oklch(0.7 0.16 65));
+                --ok: light-dark(#047857, #065f46);
+                /* The panels that are dark in both. GitHub's own dark is about as dark as the ink. */
+                --ink: light-dark(#0e0f11, #24272c);
+                --paper: #f4f4f2;
             }
 
             * {
@@ -34,7 +45,7 @@
             }
 
             body {
-                color: var(--ink);
+                color: var(--text);
                 font:
                     400 16px/1.5 Geist,
                     sans-serif;
@@ -98,7 +109,7 @@
             }
 
             #hero .days i {
-                background: #3a3d43;
+                background: light-dark(#3a3d43, #50545c);
                 flex: 1;
                 height: 100%;
                 position: relative;
@@ -118,22 +129,22 @@
             /* page */
             #page {
                 background: var(--warn);
-                height: 640px;
+                height: 668px;
                 padding: 48px 48px 0;
             }
 
             #page img {
                 background: var(--paper);
-                border-radius: 14px 14px 0 0;
-                box-shadow: 0 24px 60px -12px rgb(60 30 0 / 45%);
+                border-radius: 14px;
                 display: block;
-                min-height: 100%;
+                /* Runs out at the bottom, so its lower corners are not seen. */
+                height: calc(100% + 20px);
                 width: 100%;
             }
 
             /* minutes */
             #minutes {
-                background: #fff;
+                background: var(--sheet);
                 border: 1px solid var(--line);
                 display: grid;
                 grid-template-columns: 290px 1fr;
@@ -191,7 +202,7 @@
             }
 
             #minutes .row i.bad {
-                background: var(--bad);
+                background: var(--down);
             }
 
             #minutes .row i.none {
@@ -214,7 +225,7 @@
             }
 
             #issue .github {
-                background: #fff;
+                background: var(--sheet);
                 border: 1px solid var(--line);
                 border-right: 0;
                 display: grid;
@@ -285,9 +296,10 @@
             #setup pre {
                 background: var(--ink);
                 border-radius: 14px;
-                box-shadow: 0 24px 60px -12px rgb(0 30 20 / 60%);
                 color: #a6a8ad;
-                font: 400 14px/1.75 var(--mono);
+                font:
+                    400 14px/1.75 "Geist Mono",
+                    monospace;
                 padding: 30px 34px;
                 white-space: pre-wrap;
             }
@@ -321,7 +333,7 @@
                 }
 
                 #page {
-                    height: 620px;
+                    height: 640px;
                     padding: 24px 20px 0;
                 }
 
@@ -387,7 +399,7 @@
             </div>
             <ul>
                 <li><b>One minute failed</b><span class="quiet">Works</span><span class="row" data-minutes="wwwwwdwwwwww"></span></li>
-                <li><b>Three in a row</b><span style="color: var(--bad)">Down</span><span class="row" data-minutes="wwwwwwwwwddd"></span></li>
+                <li><b>Three in a row</b><span style="color: var(--down)">Down</span><span class="row" data-minutes="wwwwwwwwwddd"></span></li>
                 <li><b>The checks themselves stopped</b><span class="quiet">Unknown</span><span class="row" data-minutes="wwww--------"></span></li>
             </ul>
         </section>
@@ -431,6 +443,7 @@ Create the public repository you/example-status? <b>yes</b>
 <b>Done. In a few minutes your page is at https://you.github.io/example-status/</b></pre>
         </section>
 
+        <script src="trace.js"></script>
         <script>
             const none = new Set([57, 58, 59, 60]);
 
