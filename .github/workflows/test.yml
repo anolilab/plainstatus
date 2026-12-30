@@ -2,7 +2,8 @@
 
 "on":
     "push":
-        "branches": ["main"]
+        # Every branch that `semantic-release.yml` releases from: it waits for these checks.
+        "branches": ["([0-9])?(.{+([0-9]),x}).x", "main", "next", "next-major", "alpha", "beta"]
     "pull_request":
 
 "permissions":
@@ -10,7 +11,8 @@
 
 "concurrency":
     "group": "${{ github.workflow }}-${{ github.ref }}"
-    "cancel-in-progress": true
+    # On a branch that releases, a cancelled test would count as a failed one.
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
 
 "jobs":
     "test":
@@ -27,6 +29,7 @@
                     "cache": "pnpm"
                     "node-version-file": ".nvmrc"
             -   "run": "pnpm install --frozen-lockfile"
+            -   "run": "pnpm audit --audit-level=moderate"
             -   "run": "pnpm build"
             -   "run": "pnpm lint"
             -   "run": "pnpm lint:types"
@@ -52,7 +55,11 @@
                     "node-version-file": ".nvmrc"
             -   "run": "pnpm install --frozen-lockfile"
             -   "run": "pnpm build"
-            -   "run": "pnpm exec playwright install --with-deps ${{ matrix.engine }}"
+            # The download hangs now and then, and would hold up a release.
+            -   "name": "Install ${{ matrix.engine }}"
+                "run": "for try in 1 2 3; do timeout 150 pnpm exec playwright install --with-deps \"$ENGINE\" && exit 0; echo \"Try $try did not end in time\"; done; exit 1"
+                "env":
+                    "ENGINE": "${{ matrix.engine }}"
             -   "run": "pnpm test:browser"
                 "env":
                     "ENGINE": "${{ matrix.engine }}"

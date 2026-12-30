@@ -22,8 +22,8 @@ export interface GitHubApp {
 }
 
 /** The App's two secrets and the page's repository together, or undefined: half set up is off. */
-export const appOf = ({ GITHUB_APP_ID: id, GITHUB_PRIVATE_KEY: privateKey }: Record<string, unknown>, repo: string | undefined): GitHubApp | undefined =>
-    typeof id === "string" && typeof privateKey === "string" && id && privateKey && repo ? { id, privateKey, repository: repo } : undefined;
+export const appOf = ({ GITHUB_APP_ID: id, GITHUB_PRIVATE_KEY: privateKey }: Record<string, unknown>, repository: string | undefined): GitHubApp | undefined =>
+    typeof id === "string" && typeof privateKey === "string" && id && privateKey && repository ? { id, privateKey, repository } : undefined;
 
 const encode = (value: Record<string, number | string>): string => Buffer.from(JSON.stringify(value)).toString("base64url");
 

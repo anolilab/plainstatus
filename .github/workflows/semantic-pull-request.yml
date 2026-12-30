@@ -1,0 +1,25 @@
+"name": "Semantic Pull Request"
+
+# The title becomes the commit on main, and decides the next version.
+# This runs the workflow of the base branch and checks nothing out, so a pull request cannot run code of its own.
+"on": # zizmor: ignore[dangerous-triggers]
+    "pull_request_target":
+        "types":
+            -   "opened"
+            -   "reopened"
+            -   "edited"
+            -   "synchronize"
+
+"permissions":
+    "contents": "read"
+
+"jobs":
+    "semantic-pull-request":
+        "name": "Semantic Pull Request"
+        "permissions":
+            "contents": "read"
+            "pull-requests": "write" # to analyze PRs (amannn/action-semantic-pull-request)
+            "statuses": "write" # to mark status of analyzed PR (amannn/action-semantic-pull-request)
+        "uses": "anolilab/workflows/.github/workflows/semantic-pull-request.yml@a6f8280e6147c74839df10d2cd9927312032cf47" # v26.1.2
+        "with":
+            "target-repo": "anolilab/plainstatus"

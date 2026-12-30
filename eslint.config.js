@@ -3,7 +3,16 @@ import { createConfig } from "@anolilab/eslint-config";
 /** @type {import("@anolilab/eslint-config").PromiseFlatConfigComposer} */
 export default createConfig(
     {
-        ignores: ["./eslint.config.js", "./.eslint.cache.json", "./dist/**", "./template/**", "./src/paraglide/**", "./.example/**", "./.wrangler/**"],
+        ignores: [
+            "./eslint.config.js",
+            "./.eslint.cache.json",
+            "./dist/**",
+            "./template/**",
+            "./src/paraglide/**",
+            "./CHANGELOG.md",
+            "./.example/**",
+            "./.wrangler/**",
+        ],
         css: false,
         playwright: false,
         pnpm: false,
@@ -26,6 +35,17 @@ export default createConfig(
             // The page is bundled: nothing it imports is installed by a user.
             "import/no-extraneous-dependencies": "off",
             "import/no-named-as-default": "off",
+            // What stands before a declaration is a JSDoc comment here, also in one line: editors show it.
+            "unicorn/single-line-block-comment-style": "off",
+            // New in version 32 of the config, and not decided yet. None of them finds a mistake.
+            "unicorn/consistent-boolean-name": "off",
+            "unicorn/no-magic-escape-sequences": "off",
+            "unicorn/no-unnecessary-array-flat-map": "off",
+            "unicorn/no-unnecessary-parameters": "off",
+            "unicorn/prefer-continue": "off",
+            "unicorn/prefer-default-parameters": "off",
+            "unicorn/prefer-early-return": "off",
+            "unicorn/prefer-options-parameter": "off",
             // Markup and URLs read well nested.
             "unicorn/max-nested-calls": "off",
             // An export stands beside what it belongs to, and always has a name.

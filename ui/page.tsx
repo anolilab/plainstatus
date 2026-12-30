@@ -267,7 +267,7 @@ export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => 
             <Posts empty={texts.nothing_yet()} posts={behind} title={texts.happened()}>
                 {data.hasArchive && (
                     <p class="mt-6">
-                        <a href="./archive.html">{texts.archive()}</a>
+                        <a href="archive.html">{texts.archive()}</a>
                     </p>
                 )}
             </Posts>

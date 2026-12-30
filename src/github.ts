@@ -82,13 +82,13 @@ export const readAll = async <T>(path: string, token: string | undefined, send: 
 };
 
 export const readIssues = async (
-    repo: string,
+    repository: string,
     token: string | undefined,
     send: Io["fetch"] = fetch,
 ): Promise<{ comments: CommentAnswer[]; issues: IssueAnswer[] }> => {
     const [issues, comments] = await Promise.all([
-        readAll<IssueAnswer>(`/repos/${repo}/issues?state=all`, token, send),
-        readAll<CommentAnswer>(`/repos/${repo}/issues/comments`, token, send),
+        readAll<IssueAnswer>(`/repos/${repository}/issues?state=all`, token, send),
+        readAll<CommentAnswer>(`/repos/${repository}/issues/comments`, token, send),
     ]);
 
     return { comments, issues };

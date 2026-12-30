@@ -1,0 +1,84 @@
+"name": "Semantic Release"
+
+"on":
+    "push":
+        "branches":
+            -   "([0-9])?(.{+([0-9]),x}).x"
+            -   "main"
+            -   "next"
+            -   "next-major"
+            -   "alpha"
+            -   "beta"
+
+"permissions":
+    "contents": "read" # for checkout
+
+"concurrency":
+    "group": "${{ github.workflow }}-${{ github.ref }}"
+    # A release that is cut off half way leaves a version on npm without its tag.
+    "cancel-in-progress": false
+
+"jobs":
+    "semantic-release":
+        "name": "Semantic Release"
+        "if": "github.repository == 'anolilab/plainstatus'"
+        "runs-on": "ubuntu-latest"
+        "timeout-minutes": 45
+        # npm's trusted publisher knows it by this name. Who may release can be decided there.
+        "environment": "release"
+        "permissions":
+            "contents": "write" # to be able to publish a GitHub release
+            "issues": "write" # to be able to comment on released issues
+            "pull-requests": "write" # to be able to comment on released pull requests
+            "id-token": "write" # npm's trusted publishing, and the proof of where the package was built
+
+        "steps":
+            -   "name": "Harden Runner"
+                "uses": "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+                "with":
+                    "egress-policy": "audit"
+
+            -   "name": "Wait for tests to succeed"
+                "uses": "lewagon/wait-on-check-action@369769072fe522a3a8a85c03c96af1e5242a1994" # v1.9.1
+                "timeout-minutes": 20
+                "with":
+                    "ref": "${{ github.sha }}"
+                    "repo-token": "${{ secrets.GITHUB_TOKEN }}"
+                    "wait-interval": 30 # seconds
+                    "running-workflow-name": "Semantic Release" # wait for all other checks to complete
+                    "allowed-conclusions": "success,neutral,skipped" # all other checks must pass, being cancelled is not sufficient
+                    "ignore-checks": "Semantic Pull Request / Semantic Pull Request" # about the title of a pull request, not about this commit
+
+            -   "name": "Git checkout"
+                "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+                "with":
+                    "fetch-depth": 0
+                    "persist-credentials": false
+
+            -   "name": "Setup resources and environment"
+                "uses": "anolilab/workflows/step/setup@a6f8280e6147c74839df10d2cd9927312032cf47" # v26.1.2
+                "with":
+                    # semantic-release 26 needs Node >=26.13, which brings no corepack. The package is tested on the version in .nvmrc.
+                    "node-version": "26.15.1"
+                    "enable-corepack": "false"
+                    "enable-nx-cache": "false"
+                    "cache-prefix": "semantic-release"
+                    # A known hole in what we build with stops the release. `test.yml` looks as well, so that a pull request shows it first.
+                    "run-npm-audit": "true"
+
+            -   "name": "Build Production"
+                "run": "pnpm run build"
+
+            # Without any tag the first version would be 1.0.0. This one never leaves the machine, and is not needed again after the first release.
+            -   "name": "Begin at 0.0.0"
+                "run": "git describe --tags --abbrev=0 --match 'v*' || git tag v0.0.0 \"$(git rev-list --max-parents=0 HEAD)\""
+
+            -   "name": "Semantic Release"
+                "env":
+                    "GITHUB_TOKEN": "${{ secrets.SEMANTIC_RELEASE_GITHUB_TOKEN }}"
+                    "NPM_TOKEN": "${{ secrets.NPM_AUTH_TOKEN }}"
+                    "GIT_AUTHOR_NAME": "github-actions-shell"
+                    "GIT_AUTHOR_EMAIL": "github-actions[bot]@users.noreply.github.com"
+                    "GIT_COMMITTER_NAME": "github-actions-shell"
+                    "GIT_COMMITTER_EMAIL": "github-actions[bot]@users.noreply.github.com"
+                "run": "pnpm exec semantic-release"
