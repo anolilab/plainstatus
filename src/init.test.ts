@@ -19,6 +19,7 @@ const ANSWERS: Answers = {
     repository: "example/status",
     site: "https://example.com",
     timeZone: "Europe/Berlin",
+    updates: "dependabot",
     url: "https://status.example.com",
 };
 const place = { folder: "" };
@@ -131,6 +132,16 @@ describe("init", () => {
         expect(await findAddress("https://example.com", send)).toEqual({ address, ...(warning && { warning }) });
     });
 
+    it.each([
+        ["dependabot", [".github/dependabot.yml"]],
+        ["renovate", ["renovate.json"]],
+        ["none", []],
+    ] as const)("writes what %s needs, and nothing of the others", async (updates, expected) => {
+        const files = await init(TEMPLATE, place.folder, "^1.2.3", { ...ANSWERS, updates });
+
+        expect(files.filter((file) => file.includes("dependabot") || file.includes("renovate"))).toEqual(expected);
+    });
+
     it("changes nothing when a file is there already", async () => {
         await writeFile(join(place.folder, "worker.ts"), "mine");
 
@@ -170,7 +181,7 @@ describe("the questions", () => {
     const NAME = "What is your product called?";
     const SITE = "Its address?";
 
-    it("are two, and twice Enter, for someone who is signed in to GitHub", async () => {
+    it("are two, and three times Enter, for someone who is signed in to GitHub", async () => {
         const { ask, asked } = talk({ [NAME]: "Müller & Co", [SITE]: "mueller.example" });
 
         expect(await answersFrom({ "time-zone": "Europe/Berlin" }, "Octocat", ask)).toEqual({
@@ -180,21 +191,39 @@ describe("the questions", () => {
             repository: "Octocat/muller-co-status",
             site: "https://mueller.example",
             timeZone: "Europe/Berlin",
+            updates: "dependabot",
             url: "https://octocat.github.io/muller-co-status/",
         });
-        expect(asked).toHaveLength(4);
+        expect(asked).toHaveLength(5);
     });
 
     it("are not asked for what the command line says", async () => {
         const { ask, asked } = talk({});
-        const given = { author: "me", name: "Example", repository: "example/status", site: "https://example.com", url: "status.example.com" };
+        const given = { author: "me", name: "Example", repository: "example/status", site: "https://example.com", updates: "none", url: "status.example.com" };
 
         expect(await answersFrom(given, undefined, ask)).toMatchObject({ author: "me", site: "https://example.com", url: "https://status.example.com" });
         expect(asked).toEqual([]);
     });
 
+    it("ask again when nobody can say what the answer means", async () => {
+        const answers = ["what?", "R"];
+
+        expect(
+            await answersFrom(
+                { author: "me", name: "Example", repository: "example/status", site: "example.com", url: "x.example" },
+                undefined,
+                async () => answers.shift() ?? "",
+            ),
+        ).toMatchObject({ updates: "renovate" });
+        expect(answers).toEqual([]);
+        await expect(answersFrom({ name: "Example", site: "example.com", updates: "robot" }, "octocat")).rejects.toThrow('not "robot"');
+    });
+
     it("are named when nobody can answer", async () => {
         await expect(answersFrom({ name: "Example" }, undefined)).rejects.toThrow("Say these too: --site, --repository, --url, --author");
-        expect(await answersFrom({ name: "Example", site: "example.com" }, "octocat")).toMatchObject({ repository: "octocat/example-status" });
+        expect(await answersFrom({ name: "Example", site: "example.com" }, "octocat")).toMatchObject({
+            repository: "octocat/example-status",
+            updates: "dependabot",
+        });
     });
 });

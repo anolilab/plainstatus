@@ -52,8 +52,14 @@ In its first minutes the page says that it has no result yet. Cloudflare can tak
 
 <picture>
     <source media="(max-width: 543px)" srcset="docs/images/setup-narrow.svg" />
-    <img src="docs/images/setup.svg" width="100%" alt="A terminal. The command asks for the name and the address of the product, deploys the checker, creates the repository, installs the App, and says where the page is." />
+    <img src="docs/images/setup.svg" width="100%" alt="A terminal. The command asks for the name and the address of the product and who tells you about new versions, deploys the checker, creates the repository, installs the App, and says where the page is." />
 </picture>
+
+### New versions
+
+`init` asks who tells you about them: Dependabot, which is built into GitHub, Renovate, or nobody. Once a week a pull request comes when there is something new. Merge it, and the page is built again. The checker follows if GitHub [deploys it for you](template/README.md#if-you-want), otherwise run `npm run deploy`.
+
+By hand: `npm install @anolilab/plainstatus@latest`, then `npm run deploy`, and push. `npm update` is not enough, as it does not go from 0.2 to 0.3.
 
 ## Also in plainstatus
 
