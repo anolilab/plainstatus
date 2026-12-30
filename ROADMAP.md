@@ -9,7 +9,6 @@ In this order. A thing is done when it has a test and a sentence in the README.
 
 ## After it
 
-- **A badge**, and a promise that the JSON does not change.
 - **How bad it is**, on a post: a hint, a problem, an outage.
 - **What the services you depend on say**, as an explanation under a problem. Never as a state.
 

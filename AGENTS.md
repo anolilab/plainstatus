@@ -12,6 +12,7 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
   not the part's fault: then the second try comes from here.
 - **`rules.ts` is pure**: no clock, no network, no database. A new rule gets a row in its test table.
 - **`/<page>.json` is public**: state words, times and minutes. Never an address, a status code or an error text. The same for posts.
+- **`/<page>.json` is a promise** (README, "For your own programs"): add fields, never change or remove one. A test holds its shape.
 - **The configuration never leaves the Worker**, and names secrets instead of holding them.
 - **"Works again" means works**: a part that answers, but late, keeps its post open. A part that left the configuration did not recover.
 - **Nothing about a hidden part is public.** Its incident is one of its own (`isHidden`), so no post can name it. What leaves the checker or goes into

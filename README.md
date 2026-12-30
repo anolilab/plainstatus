@@ -111,6 +111,32 @@ Without a word for that long it counts as failed. A body of `slow` or `down` say
 
 `hidden: true` on a part: it is checked, and your `webhook` tells you, but it is not on the page, not in the JSON and in no post.
 
+### For your own programs
+
+`GET /<page>.svg` is a badge, and `GET /<page>.json` everything the page knows:
+
+```md
+[![Status](https://example-status.you.workers.dev/example.svg)](https://status.example.com)
+```
+
+```jsonc
+{
+    "checkedAt": "2027-01-03T06:00:00.000Z", // null: never
+    "state": "slow", // the worst of the parts: "works", "planned", "unknown", "slow" or "down"
+    "parts": [
+        {
+            "id": "site",
+            "name": "Website",
+            "state": "slow",
+            "since": "2027-01-03T05:48:00.000Z", // null: unknown
+            "days": [{ "day": "2027-01-03", "checked": 360, "down": 0, "slow": 12 }] // minutes, in UTC, at most 90 days
+        }
+    ]
+}
+```
+
+This is a promise: fields may be added, but none is changed or taken away. Look at `checkedAt` as well, and take nothing for true that is older than ten minutes. Browsers may read the JSON from your page's address only, programs from anywhere.
+
 <details>
 <summary><strong>All settings of a page</strong></summary>
 

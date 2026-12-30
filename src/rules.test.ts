@@ -173,6 +173,7 @@ describe("the public answer", () => {
         expect(publicStatus(names, EMPTY_STATE, START)).toEqual({
             checkedAt: null,
             parts: [{ days: [], id: "site", name: "Website", since: null, state: "unknown" }],
+            state: "unknown",
         });
     });
 
