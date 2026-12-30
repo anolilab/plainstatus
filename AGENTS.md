@@ -15,7 +15,7 @@ post, `src/limits.ts` holds what checker and page must agree on, `messages/` eve
 - **`/<page>.json` is a promise** (README, "For your own programs"): add fields, never change or remove one. A test holds its shape.
 - **The configuration never leaves the Worker**, and names secrets instead of holding them.
 - **"Works again" means works**: a part that answers, but late, keeps its post open. A part that left the configuration did not recover.
-- **Nothing about a hidden part is public.** Its incident is one of its own (`isHidden`), so no post can name it. What leaves the checker or goes into
+- **A hidden part shows nowhere but in the configuration**, which lies in a public repository, and the README must say so. Its incident is one of its own (`isHidden`), so no post can name it. What leaves the checker or goes into
   the page takes its parts from `shownParts`.
 - **A supplier explains and never decides.** It is asked only while a part everyone can see is in trouble, and is named only when it clearly says so itself.
 - **A part that reports itself is unknown until its first word**, and when its token is missing here. `POST /<page>/<part>` answers a wrong token and a part

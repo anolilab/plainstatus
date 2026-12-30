@@ -92,12 +92,19 @@ const openPost = async ({ issues, page, send, token }: Desk, incident: Incident)
         timeout: TIMEOUT_MS,
         token,
     });
-    const names = partsOf(page, incident).map(({ name }) => name);
+    const parts = partsOf(page, incident);
+    const known = recent.find(({ body, user }) => user?.type === "Bot" && body?.includes(startOf(incident)));
+
+    // Its parts were hidden or taken out before it could open: there is nothing left that it may say.
+    if (!known && parts.length === 0) {
+        return { ...incident, post: { state: "none" } };
+    }
+
     const { number } =
-        recent.find(({ body, user }) => user?.type === "Bot" && body?.includes(startOf(incident))) ??
+        known ??
         (await askGitHub<IssueAnswer>(send, {
             body: {
-                body: `${TEXTS[page.language].post_body({ parts: names.join(", "), since: readableTime(page, incident.startedAt) })}\n\n${writeStart(incident)}`,
+                body: `${TEXTS[page.language].post_body({ parts: parts.map(({ name }) => name).join(", "), since: readableTime(page, incident.startedAt) })}\n\n${writeStart({ ...incident, parts: parts.map(({ id }) => id) })}`,
                 labels: [LABEL],
                 title: titleOf(page, incident),
             },

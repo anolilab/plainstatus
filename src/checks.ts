@@ -1,3 +1,4 @@
+import { CannotSay } from "./cannot-say.ts";
 import type { Check, PartConfig, Reading, RequestOptions } from "./config.ts";
 import { fetchElsewhere } from "./elsewhere.ts";
 
@@ -9,16 +10,6 @@ export interface Io {
 
 /** `silent`: no answer came at all. `unclear`: one came, but says nothing about the part. `unasked`: we lack what we need to ask. */
 type Answer = Reading | "silent" | "unasked" | "unclear";
-
-/** Our mistake, or something else that says nothing about the part. The owner reads why in the Worker's log. */
-class CannotSay extends Error {
-    public readonly answer: "unasked" | "unclear";
-
-    public constructor(answer: "unasked" | "unclear", message: string) {
-        super(message);
-        this.answer = answer;
-    }
-}
 
 /** Bot protection can let the checks through by it. */
 export const USER_AGENT = "plainstatus";
@@ -204,7 +195,7 @@ export const readParts = async (
     );
 
     if (answers.some(({ answer }) => hasFailed(answer))) {
-        const second = fetchElsewhere(env, send, now);
+        const second = fetchElsewhere(env, send, { now, timeout });
 
         await wait(RETRY_AFTER);
         answers = await Promise.all(

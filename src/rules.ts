@@ -164,6 +164,8 @@ export interface Minute {
     canPost: boolean;
     /** There is a webhook. */
     canTell: boolean;
+    /** For the first word of a part that reports itself: the checker runs, although it has nothing to tell yet. */
+    isWaiting?: boolean;
     now: number;
     planned: Planned[];
     readings: Record<string, Reading | undefined>;
@@ -174,7 +176,7 @@ export interface Minute {
 export const nextState = (
     state: PageState,
     configs: Pick<PartConfig, "hidden" | "id">[],
-    { canPost, canTell, now, planned, readings, suppliers = [] }: Minute,
+    { canPost, canTell, isWaiting = false, now, planned, readings, suppliers = [] }: Minute,
 ): PageState => {
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
@@ -195,7 +197,8 @@ export const nextState = (
     );
 
     return {
-        checkedAt: Object.values(readings).some((reading) => reading !== undefined) ? now : state.checkedAt,
+        // A hidden part does not count: a fresh time beside parts that are all unknown would show that there is one.
+        checkedAt: isWaiting || configs.some(({ hidden: isHidden, id }) => !isHidden && readings[id] !== undefined) ? now : state.checkedAt,
         days: Object.fromEntries(
             parts.map((part) => {
                 const days = state.days[part.id] ?? [];

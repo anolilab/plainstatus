@@ -1,4 +1,5 @@
 /** A second look from another place, before a part is called down. What does not answer here may answer everywhere else. */
+import { CannotSay } from "./cannot-say.ts";
 import type { Io } from "./checks.ts";
 import { MINUTE } from "./limits.ts";
 
@@ -13,10 +14,17 @@ export class Elsewhere {
     /** Marks our own answer for "nothing came", or it could not be told from Cloudflare failing to run this. */
     public static readonly SILENT = "x-plainstatus-silent";
 
+    /** Tells it how many milliseconds a part may take. */
+    public static readonly TIMEOUT = "x-plainstatus-timeout";
+
     // eslint-disable-next-line class-methods-use-this -- Cloudflare calls it on an instance.
     public async fetch(request: Request): Promise<Response> {
+        const headers = new Headers(request.headers);
+
+        headers.delete(Elsewhere.TIMEOUT);
+
         try {
-            return await fetch(request);
+            return await fetch(new Request(request, { headers }), { signal: AbortSignal.timeout(Number(request.headers.get(Elsewhere.TIMEOUT))) });
         } catch {
             return new Response(null, { headers: { [Elsewhere.SILENT]: "1" }, status: 502 });
         }
@@ -24,7 +32,7 @@ export class Elsewhere {
 }
 
 /** Asks from there. When Cloudflare cannot run it, the second look comes from here, as it does without the binding `ELSEWHERE`. */
-export const fetchElsewhere = (env: Record<string, unknown>, send: Io["fetch"], now: number): Io["fetch"] => {
+export const fetchElsewhere = (env: Record<string, unknown>, send: Io["fetch"], { now, timeout }: { now: number; timeout: number }): Io["fetch"] => {
     const namespace = env["ELSEWHERE"] as DurableObjectNamespace | undefined;
 
     if (!namespace) {
@@ -34,14 +42,18 @@ export const fetchElsewhere = (env: Record<string, unknown>, send: Io["fetch"], 
     const place = PLACES[Math.floor(now / MINUTE) % PLACES.length] ?? PLACES[0];
 
     return async (url, init) => {
+        const headers = new Headers(init.headers);
         let response: Response;
+
+        // It gives up before we do. So when nothing came from there in time, it was not the part that took so long.
+        headers.set(Elsewhere.TIMEOUT, String(Math.round(timeout * 0.8)));
 
         try {
             // A new one each time: one that failed once stays broken.
-            response = await namespace.get(namespace.idFromName(place), { locationHint: place }).fetch(url, init);
-        } catch (error) {
+            response = await namespace.get(namespace.idFromName(place), { locationHint: place }).fetch(url, { ...init, headers });
+        } catch {
             if (init.signal?.aborted) {
-                throw error;
+                throw new CannotSay("unclear", "the second look from elsewhere did not come back");
             }
 
             return await send(url, init);

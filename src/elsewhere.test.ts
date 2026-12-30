@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import type { Io } from "./checks.ts";
 import { createLimit, readParts, USER_AGENT } from "./checks.ts";
@@ -19,6 +19,12 @@ const world = {} as { asked: IncomingMessage[]; elsewhere: DurableObjectNamespac
 beforeAll(async () => {
     world.server = createServer((request, response) => {
         world.asked.push(request);
+
+        // Never answers.
+        if (world.status === 0) {
+            return;
+        }
+
         response.writeHead(world.status, { location: "/moved" }).end("Welcome");
     }).listen(0, "127.0.0.1");
     await once(world.server, "listening");
@@ -65,7 +71,7 @@ const readingOf = async (
         [{ check: http(url, options), id: "site", name: "Website" }],
         env,
         { fetch: here, wait: async () => undefined },
-        { limit: createLimit(), now, timeout: 3000 },
+        { limit: createLimit(), now, timeout: 1000 },
     );
 
     return site;
@@ -121,6 +127,33 @@ it("looks from two places in turn", async () => {
     }
 
     expect(places).toEqual(["weur", "enam", "weur"]);
+});
+
+it("gives up there before we do here, and tells the product nothing about that", async () => {
+    world.status = 0;
+    expect(await readingOf(world.site)).toBe("down");
+    expect(world.asked[0]?.headers).not.toHaveProperty(Elsewhere.TIMEOUT);
+});
+
+it("does not blame the part when Cloudflare never comes back", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const hanging = {
+        get: () => {
+            return {
+                fetch: async (_url: string, { signal }: RequestInit) =>
+                    await new Promise((_resolve, reject) => {
+                        signal?.addEventListener("abort", () => {
+                            reject(new Error("aborted"));
+                        });
+                    }),
+            };
+        },
+        idFromName: () => "id",
+    };
+
+    expect(await readingOf(world.site, { env: { ELSEWHERE: hanging } })).toBeUndefined();
+    expect(log).toHaveBeenCalledWith('Part "site" cannot be checked: the second look from elsewhere did not come back');
+    log.mockRestore();
 });
 
 it("looks from here when Cloudflare cannot run it, and does not blame the part for that", async () => {

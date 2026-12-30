@@ -17,6 +17,8 @@ const SITE = "https://app.example";
 const BACKEND = "https://backend.example";
 const GATEWAY = "https://gateway.example";
 const OUTSIDE = "https://github.com";
+/** How the hidden line of a post ends. */
+const ONLY_SITE = / site -->$/u;
 const LEAK = /example|500|secret/u;
 const ISSUES = "/repos/owner/status/issues";
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -623,6 +625,26 @@ describe("a message", () => {
         world.page = { ...world.page, parts: world.page.parts.map((part) => (part.id === "documents" ? { ...part, hidden: true } : part)) };
         await pass(15, 27);
         expect(world.issues[0]?.body).toContain(": Website.");
+        // Nor in the hidden line the checker finds it by.
+        expect(world.issues[0]?.body).toMatch(ONLY_SITE);
+    });
+
+    it("is all that is left when the only part of a waiting post was hidden", async () => {
+        listen("text");
+        world.env["GITHUB_APP_ID"] = "42";
+        world.github = () => new Response(null, { status: 500 });
+        await pass(0, 9);
+        await expect(pass(9, 10)).rejects.toThrow("GitHub answered 500");
+
+        world.github = fakeGitHub;
+        world.page = { ...world.page, parts: world.page.parts.map((part) => (part.id === "documents" ? { ...part, hidden: true } : part)) };
+        await pass(10, 14);
+        expect(world.issues).toEqual([]);
+
+        // And it does not try again each minute.
+        world.calls = [];
+        await pass(14, 16);
+        expect(world.calls).toEqual([]);
     });
 
     it("is tried again, never keeps the post back, and never shows its address", async () => {
@@ -780,6 +802,39 @@ describe("the Worker", () => {
             expect(await stateAt(12)).toBe("works");
             expect(log).toHaveBeenLastCalledWith('Part "backup" cannot report: the Worker has no JOB_TOKEN');
             log.mockRestore();
+        });
+
+        it("starts anew when nobody could report for long, instead of being late at once", async () => {
+            const log = vi.spyOn(console, "error").mockReturnValue();
+            const { parts } = world.page;
+
+            await say("/example/backup");
+            await minutes(0, 1);
+
+            // The token was lost for longer than the part may be silent.
+            delete world.env["JOB_TOKEN"];
+            await minutes(1, 10);
+            world.env["JOB_TOKEN"] = "job-token";
+            await minutes(10, 14);
+            expect(await stateAt(14)).toBe("unknown");
+
+            // Taken out of the configuration, and in again.
+            vi.setSystemTime(START + 14 * MINUTE);
+            await say("/example/backup");
+            await minutes(14, 15);
+            world.page.parts = parts.filter(({ id }) => id !== "backup");
+            await minutes(15, 25);
+            world.page.parts = parts;
+            await minutes(25, 29);
+            expect(await stateAt(29)).toBe("unknown");
+            log.mockRestore();
+        });
+
+        it("is waited for, and that is a check: nobody has to look why there is none", async () => {
+            world.page.parts = world.page.parts.filter(({ id }) => id === "backup");
+            await minutes(0, 1);
+
+            expect(await status(1)).toMatchObject({ checkedAt: "2026-12-30T23:50:00.000Z", state: "unknown" });
         });
 
         it("is believed only with its token, and a stranger learns no names", async () => {

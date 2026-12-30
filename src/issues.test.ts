@@ -211,6 +211,22 @@ describe("the feed", () => {
 
 const HIDDEN = /secret.job/iu;
 
+describe("a heading", () => {
+    it.each(["Final update", "Findings", "Partial recovery", "Beginning", "Endpoints", "What happens next"])("of the author's own is text: %s", (heading) => {
+        const body = `It is slow.\n\n### ${heading}\n\nAll letters are out.`;
+        const { mistakes, posts } = postsFrom(page, [issue({ body })], []);
+
+        expect(mistakes).toEqual([]);
+        expect(posts).toMatchObject([{ kind: "problem", parts: [], updates: [{ text: body }] }]);
+    });
+
+    it("of a form may end in a remark", () => {
+        const body = "### Starts (Berlin time)\n\n2027-01-03 06:00\n\n### Ends:\n\n2027-01-03 07:00";
+
+        expect(only(issue({ body }))).toMatchObject({ endsAt: "2027-01-03T06:00:00.000Z", kind: "planned", startsAt: "2027-01-03T05:00:00.000Z" });
+    });
+});
+
 describe("how bad it is", () => {
     const withWord = (word: string, over: Partial<IssueAnswer> = {}) => issue({ body: `### What happens\n\nIt is slow.\n\n### How bad\n\n${word}`, ...over });
 
