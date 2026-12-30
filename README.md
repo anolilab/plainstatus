@@ -147,7 +147,7 @@ Only what the `authors` write is published. Links, `**bold**` and `` `code` `` a
 
 | | |
 | --- | --- |
-| Down | Three failed minutes in a row, each tried twice |
+| Down | Three failed minutes in a row, each tried twice: the second time from Europe or from America, in turn |
 | Slow | It answered, but after more than five seconds, or says so itself (`read`) |
 | Works again | Three good minutes in a row. Slow is not good |
 | Unknown | No result for ten minutes: nothing outside could be reached, a rate limit or a redirect answered, or a secret or binding is missing |
@@ -155,6 +155,8 @@ Only what the `authors` write is published. Links, `**bold**` and `` `code` `` a
 | A post closes | Only if it opened it itself. One you closed stays as you left it |
 
 The checker answers `GET /example.json` with state words, times and minutes per day. Never an address, a status code or an error.
+
+**The second look** is a small part of the same Worker that Cloudflare runs on another continent. Only `http` checks get it, and only when the first try failed. The place is a wish that Cloudflare fulfils as well as it can.
 
 **What it costs.** It is made for Cloudflare's free plan: up to 20 parts for one page, and any number that report themselves. Whether a run also stays within that plan's computing time is **not measured yet**, and is the first thing on the [roadmap](ROADMAP.md).
 

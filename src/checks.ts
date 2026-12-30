@@ -1,4 +1,5 @@
 import type { Check, PartConfig, Reading, RequestOptions } from "./config.ts";
+import { fetchElsewhere } from "./elsewhere.ts";
 
 /** What a test replaces. */
 export interface Io {
@@ -175,12 +176,12 @@ export const readParts = async (
     { limit, now, timeout }: { limit: Limit; now: number; timeout: number },
 ): Promise<Record<string, Reading | undefined>> => {
     const strictEnv = strict(env);
-    const once = async ({ check, id, slowAfter = SLOW_AFTER }: PartConfig): Promise<Answer> =>
+    const once = async ({ check, id, slowAfter = SLOW_AFTER }: PartConfig, from: Io["fetch"]): Promise<Answer> =>
         await limit(async () => {
             const started = Date.now();
 
             try {
-                const answer = await tryOnce(check, strictEnv, send, now, AbortSignal.timeout(timeout));
+                const answer = await tryOnce(check, strictEnv, from, now, AbortSignal.timeout(timeout));
 
                 return answer === "works" && Date.now() - started > slowAfter ? "slow" : answer;
             } catch (error) {
@@ -198,15 +199,17 @@ export const readParts = async (
 
     let answers = await Promise.all(
         parts.map(async (part) => {
-            return { answer: await once(part), part };
+            return { answer: await once(part, send), part };
         }),
     );
 
     if (answers.some(({ answer }) => hasFailed(answer))) {
+        const second = fetchElsewhere(env, send, now);
+
         await wait(RETRY_AFTER);
         answers = await Promise.all(
             answers.map(async ({ answer, part }) => {
-                return { answer: hasFailed(answer) ? await once(part) : answer, part };
+                return { answer: hasFailed(answer) ? await once(part, second) : answer, part };
             }),
         );
     }

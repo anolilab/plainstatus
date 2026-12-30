@@ -14,8 +14,12 @@ import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts
 import { withTables } from "./table.ts";
 import { sendMessage } from "./webhook.ts";
 
+export { Elsewhere } from "./elsewhere.ts";
+
 export interface CheckerEnv extends Record<string, unknown> {
     DB: D1Database;
+    /** Without it the second look comes from the same place as the first. */
+    ELSEWHERE?: DurableObjectNamespace;
 }
 
 /** What Cloudflare's free plan gives a run. */
