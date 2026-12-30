@@ -1,3 +1,13 @@
+## [0.1.2](https://github.com/anolilab/plainstatus/compare/v0.1.1...v0.1.2) (2026-12-30)
+
+### Bug Fixes
+
+* a new page speaks of no outage before its first check ([#29](https://github.com/anolilab/plainstatus/issues/29)) ([f37c1c1](https://github.com/anolilab/plainstatus/commit/f37c1c15298989c5b6db8fffb21b147152a2cf77))
+
+### Miscellaneous Chores
+
+* let only what users get make a release ([#28](https://github.com/anolilab/plainstatus/issues/28)) ([e1bde17](https://github.com/anolilab/plainstatus/commit/e1bde170fe7c3434d8392a5d26f7b931e0ec3170))
+
 ## [0.1.1](https://github.com/anolilab/plainstatus/compare/v0.1.0...v0.1.1) (2026-12-30)
 
 ### Bug Fixes
