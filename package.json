@@ -45,13 +45,13 @@
     },
     "files": [
         "dist",
-        "migrations"
+        "template"
     ],
     "scripts": {
         "build": "rm -rf dist && tsc -p tsconfig.build.json && vite build && vite build --ssr",
         "lint": "eslint . && oxfmt --check",
         "demo": "pnpm build && node scripts/demo.ts",
-        "example": "pnpm build && wrangler deploy --dry-run --outdir dist --config example/wrangler.jsonc",
+        "example": "pnpm build && node scripts/example.ts",
         "lint:fix": "eslint . --fix && oxfmt",
         "lint:types": "tsc --noEmit && tsc --noEmit -p ui",
         "test": "vitest run",

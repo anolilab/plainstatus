@@ -45,6 +45,14 @@ export interface PartConfig {
     slowAfter?: number;
 }
 
+/** One message when something goes down, after three failed minutes, and one when it is over. */
+export interface Webhook {
+    /** What the other side reads. "text" is the bare message, "json" has every detail. */
+    format: "discord" | "json" | "slack" | "text";
+    /** The address is a secret: whoever knows it can write there. */
+    url: Secret;
+}
+
 export interface PageConfig {
     /** The GitHub accounts whose issues and comments are published. Anyone can write in a public repository, so nobody else's are. */
     authors?: string[];
@@ -71,6 +79,8 @@ export interface PageConfig {
     timeZone?: string;
     /** The address of the page. Only it may read the checker's answer in a browser. */
     url: string;
+    /** Tells you. Visitors have the feed. */
+    webhook?: Webhook;
 }
 
 /** A public address. */

@@ -4,14 +4,12 @@ In this order. A thing is done when it has a test and a sentence in the README.
 
 ## Before the first version
 
-1. **Measure the free plan**: 6 and 20 parts on a new account for a day.
-2. **Who watches the checker**: a job outside Cloudflare that opens an issue when the checker falls silent.
-3. **A message to you**: one webhook for chat apps. Today only GitHub tells you.
-4. **`init` and `deploy`**: from nothing to a page in 15 minutes.
-5. **More languages** than English and German.
+1. **Measure the free plan**: 6 and 20 parts on a new account for a day. On a laptop our own work takes about 1 of the 10 milliseconds, with 22 parts.
+2. **A first real page**, on GitHub Pages.
 
 ## After it
 
+- **More languages** than English and German.
 - **Parts that report themselves**: a job says "I ran". For what must not be asked each minute, such as something that sleeps to save money.
 - **A second look from another place** before a part is called down. All checks come from one place today.
 - **A badge**, and a promise that the JSON does not change.

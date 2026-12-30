@@ -40,8 +40,8 @@ describe("the configuration", () => {
     });
 
     it("refuses more parts than a run on the free plan can ask", () => {
-        expect(() => createChecker([{ ...page, parts: parts(22) }])).not.toThrow();
-        expect(() => createChecker([{ ...page, parts: parts(23) }])).toThrow("too many for one checker");
+        expect(() => createChecker([{ ...page, parts: parts(21) }])).not.toThrow();
+        expect(() => createChecker([{ ...page, parts: parts(22) }])).toThrow("too many for one checker");
         expect(() => createChecker([page, page])).toThrow("same id");
     });
 });

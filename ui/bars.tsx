@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { PageData, Post } from "../src/page.ts";
 import type { Day } from "../src/rules.ts";
@@ -130,7 +130,8 @@ export const Bars = ({ clock, data, name, now, rows }: Properties) => {
         }
     };
 
-    useEffect(() => {
+    // At once, and not after the next picture: a quick second tap would be missed.
+    useLayoutEffect(() => {
         if (!open?.isHeld) {
             return undefined;
         }

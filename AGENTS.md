@@ -26,9 +26,13 @@ page: Preact, Tailwind, `say.ts` for the big sentence.
   the same width, so a day stands at the same place in each.
 - **File names without a hash**: a page that a browser kept must still find its style.
 - **At most 50 calls to the outside a run** (`CALLS`): a new kind of call changes that sum.
+- **The checker makes its own table**, and wrangler its own database. A new user must not have to.
+- **`template/` is what `init` writes**, and `pnpm example` uses it, so it cannot rot. `{{word}}` is a place to fill in, GitHub's `${{ … }}` is not. A file
+  called `.gitignore` never gets into an npm package, so it is `gitignore` there.
+- **A secret is never logged**, a webhook's address included.
 - **No runtime dependencies.** Other products are not named in code, commits or docs.
 
 ## COMMANDS
 
-`pnpm build` first (the example uses `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
+`pnpm build` first (the example and the browser tests use `dist`), then `pnpm lint`, `pnpm lint:types`, `pnpm test`, `pnpm example`, `pnpm test:browser`. `pnpm demo` serves
 every state of the page on port 4321.

@@ -18,7 +18,6 @@
     },
     "include": [
         "src",
-        "example",
         "scripts",
         "ui/*.browser.test.ts"
     ],

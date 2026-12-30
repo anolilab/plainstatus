@@ -18,6 +18,8 @@ export interface Incident {
     endedAt: number | null;
     /** The number of the post this checker opened. It closes that one and no other. */
     issue: number | null;
+    /** What the webhook was told: "sent" that it is down, "done" that it is over. */
+    message: "done" | "none" | "sent" | "wanted";
     parts: string[];
     post: "done" | "none" | "open" | "wanted";
     startedAt: number;
@@ -90,7 +92,12 @@ export const advance = (part: Part, reading: Reading | undefined, now: number): 
 const hasFailedLongEnough = ({ recent }: Part): boolean => recent.length === POST_AFTER && recent.every(({ reading }) => reading === "down");
 
 /** The incident after this minute: a new one, the open one, or the open one with its end. */
-const trackIncident = (open: Incident | undefined, before: Part[], after: Part[], canPost: boolean): Incident | undefined => {
+const trackIncident = (
+    open: Incident | undefined,
+    before: Part[],
+    after: Part[],
+    { canPost, canTell }: Pick<Minute, "canPost" | "canTell">,
+): Incident | undefined => {
     const down = after.filter(({ state }) => state === "down");
 
     if (down.length === 0) {
@@ -99,7 +106,14 @@ const trackIncident = (open: Incident | undefined, before: Part[], after: Part[]
         return open && { ...open, endedAt: Math.max(open.startedAt, ...after.filter(({ id }) => recovering.has(id)).map(({ since }) => since)) };
     }
 
-    const incident: Incident = open ?? { endedAt: null, issue: null, parts: [], post: "none", startedAt: Math.min(...down.map(({ since }) => since)) };
+    const incident: Incident = open ?? {
+        endedAt: null,
+        issue: null,
+        message: canTell ? "wanted" : "none",
+        parts: [],
+        post: "none",
+        startedAt: Math.min(...down.map(({ since }) => since)),
+    };
 
     return {
         ...incident,
@@ -113,7 +127,7 @@ export interface PageState {
     /** When anything was checked last. */
     checkedAt: number | null;
     days: Record<string, Day[]>;
-    /** The one that is not over, and those whose post is not finished. */
+    /** The one that is not over, and those whose post or message is not finished. */
     incidents: Incident[];
     parts: Part[];
     /** The planned work that was last read. */
@@ -122,7 +136,8 @@ export interface PageState {
 
 export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [] };
 
-export const isUnfinished = ({ endedAt, post }: Incident): boolean => endedAt === null || post === "open" || post === "wanted";
+export const isUnfinished = ({ endedAt, message, post }: Incident): boolean =>
+    endedAt === null || post === "open" || post === "wanted" || message === "sent" || message === "wanted";
 
 const countDay = (days: Day[], state: Part["state"], now: number): Day[] => {
     const today = dayOf(now);
@@ -134,21 +149,24 @@ const countDay = (days: Day[], state: Part["state"], now: number): Day[] => {
 };
 
 export interface Minute {
+    /** There is a GitHub App. */
     canPost: boolean;
+    /** There is a webhook. */
+    canTell: boolean;
     now: number;
     planned: Planned[];
     readings: Record<string, Reading | undefined>;
 }
 
 /** One minute for a whole page. What is planned is no failure, so a part keeps its state while work on it lasts. Parts that left the configuration leave the state. */
-export const nextState = (state: PageState, ids: string[], { canPost, now, planned, readings }: Minute): PageState => {
+export const nextState = (state: PageState, ids: string[], { canPost, canTell, now, planned, readings }: Minute): PageState => {
     const before = ids.map((id) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
     const incident = trackIncident(
         state.incidents.find(({ endedAt }) => endedAt === null),
         before,
         parts,
-        canPost,
+        { canPost, canTell },
     );
 
     return {

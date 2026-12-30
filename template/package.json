@@ -1,0 +1,15 @@
+{
+    "name": "{{id}}-status",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "plainstatus build",
+        "deploy": "wrangler deploy"
+    },
+    "dependencies": {
+        "@anolilab/plainstatus": "{{version}}"
+    },
+    "devDependencies": {
+        "wrangler": "^4.176.2"
+    }
+}
