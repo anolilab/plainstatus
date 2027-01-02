@@ -37,6 +37,15 @@ export interface Work extends Planned {
     message: "done" | "sent" | "wanted";
 }
 
+/** Parts that stayed slow, for the webhook only. From ten late minutes in a row until all of them are fast again. */
+export interface Spell {
+    endedAt: number | null;
+    /** What the webhook was told: "sent" that they are slow, "done" that it is over. */
+    message: "done" | "sent" | "wanted";
+    parts: string[];
+    startedAt: number;
+}
+
 /** Minutes of one UTC day. A day that is missing was not checked. */
 export interface Day {
     checked: number;
@@ -149,12 +158,14 @@ export interface PageState {
     /** The parts that reported themselves in the last minute's configuration. */
     reporting: string[];
     /** The names of the suppliers that reported a problem of their own in this minute. */
+    /** The parts that stayed slow, now or until the webhook heard that it is over. */
+    slow: Spell[];
     suppliers: string[];
     /** The planned work whose start or end the webhook has still to hear, or whose end it will. */
     work: Work[];
 }
 
-export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], suppliers: [], work: [] };
+export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], slow: [], suppliers: [], work: [] };
 
 /** For an incident and for planned work. */
 export const shouldTell = ({ endedAt, message }: Pick<Incident, "endedAt" | "message">): boolean =>
@@ -194,6 +205,38 @@ const trackWork = (before: Work[], planned: Planned[], now: number): Work[] => {
     return [...known, ...begun];
 };
 
+/** Ten minutes in a row without a good answer, the last of them this one. */
+const hasBeenSlowLongEnough = ({ recent, state }: Part, now: number): boolean =>
+    state === "slow" && recent.length === POST_AFTER && recent.at(-1)?.at === now && recent.every(({ reading }) => reading !== "works");
+
+/** The spells after this minute. An outage speaks for its parts, also while they answer late on the way back. */
+const trackSlow = (before: Spell[], parts: Part[], running: Incident[], now: number): Spell[] => {
+    const inOutage = new Set(running.filter(({ endedAt }) => endedAt === null).flatMap((incident) => incident.parts));
+    const others = parts.filter(({ id }) => !inOutage.has(id));
+    const lasting = others.filter((part) => hasBeenSlowLongEnough(part, now));
+    const open = before.find(({ endedAt }) => endedAt === null);
+    // Over, and still to be told.
+    const over = before.filter(({ endedAt, message }) => endedAt !== null && message === "sent");
+    const own = others.filter(({ id }) => open?.parts.includes(id));
+    const ids = [...new Set([...own, ...lasting].map(({ id }) => id))];
+
+    // Nothing was slow, or all that was went down or left the configuration.
+    if (ids.length === 0) {
+        return over;
+    }
+
+    if (!open) {
+        return [...over, { endedAt: null, message: "wanted", parts: ids, startedAt: Math.min(...lasting.map(({ since }) => since)) }];
+    }
+
+    if (lasting.length > 0 || own.some(({ state }) => state !== "works")) {
+        return [...over, { ...open, parts: ids }];
+    }
+
+    // Over before anyone heard of it is not worth a word.
+    return open.message === "wanted" ? over : [...over, { ...open, endedAt: Math.max(open.startedAt, ...own.map(({ since }) => since)), parts: ids }];
+};
+
 const isUnfinished = (incident: Incident): boolean => incident.endedAt === null || shouldTell(incident) || shouldPost(incident);
 
 const countDay = (days: Day[], state: Part["state"], now: number): Day[] => {
@@ -210,6 +253,8 @@ export interface Minute {
     canPost: boolean;
     /** There is a webhook. */
     canTell: boolean;
+    /** It asks about parts that stay slow as well. */
+    canTellSlow?: boolean;
     /** It asks about planned work as well. */
     canTellWork?: boolean;
     /** For the first word of a part that reports itself: the checker runs, although it has nothing to tell yet. */
@@ -225,7 +270,7 @@ export interface Minute {
 export const nextState = (
     state: PageState,
     configs: Pick<PartConfig, "hidden" | "id">[],
-    { canPost, canTell, canTellWork = false, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
+    { canPost, canTell, canTellSlow = false, canTellWork = false, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
 ): PageState => {
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
@@ -263,6 +308,7 @@ export const nextState = (
         parts,
         planned,
         reporting,
+        slow: canTellSlow ? trackSlow(state.slow, parts, running, now) : [],
         suppliers,
         work: canTellWork ? trackWork(state.work, planned, now) : [],
     };

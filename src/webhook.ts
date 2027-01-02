@@ -4,7 +4,7 @@ import { USER_AGENT } from "./checks.ts";
 import type { ResolvedPage, Webhook } from "./config.ts";
 import { shownParts } from "./config.ts";
 import { durationOf, isOver, partsOf, readableTime, titleOf } from "./incident-text.ts";
-import type { Incident, PageState, Work } from "./rules.ts";
+import type { Incident, PageState, Spell, Work } from "./rules.ts";
 import { afterTelling, shouldTell } from "./rules.ts";
 import { TEXTS } from "./texts.ts";
 
@@ -32,7 +32,7 @@ interface Message {
     /** Ids. */
     parts: string[];
     startedAt: string;
-    state: "down" | "planned-over" | "planned" | "works";
+    state: "down" | "planned-over" | "planned" | "slow-over" | "slow" | "works";
     text: string;
 }
 
@@ -47,6 +47,21 @@ const ofIncident = (page: ResolvedPage, incident: Incident): Message => {
         startedAt: isoOf(startedAt),
         state: endedAt === null ? "down" : "works",
         text: wordsOfIncident(page, incident),
+    };
+};
+
+/** A hidden part is named as well: this goes to the owner only, and to no post. */
+const ofSpell = (page: ResolvedPage, { endedAt, parts, startedAt }: Spell): Message => {
+    const texts = TEXTS[page.language];
+    const names = page.parts.filter(({ id }) => parts.includes(id)).map(({ name }) => name);
+    const words = { name: page.name, parts: names.join(", "), since: readableTime(page, endedAt ?? startedAt) };
+
+    return {
+        endedAt: endedAt === null ? null : isoOf(endedAt),
+        parts,
+        startedAt: isoOf(startedAt),
+        state: endedAt === null ? "slow" : "slow-over",
+        text: endedAt === null ? texts.message_slow(words) : texts.message_slow_over(words),
     };
 };
 
@@ -89,15 +104,22 @@ const post = async (send: Io["fetch"], address: string, init: RequestInit): Prom
 /** Where to remember that a message went out. */
 interface Save {
     incident: (incident: Incident) => Promise<void>;
+    slow: (spell: Spell) => Promise<void>;
     work: (work: Work) => Promise<void>;
 }
 
-/** The one thing to tell now. An incident goes before planned work. */
-const dueOf = (page: ResolvedPage, { incidents, work }: Pick<PageState, "incidents" | "work">, save: Save) => {
+/** The one thing to tell now. An outage goes first, planned work last. */
+const dueOf = (page: ResolvedPage, { incidents, slow, work }: Pick<PageState, "incidents" | "slow" | "work">, save: Save) => {
     const incident = incidents.find((entry) => shouldTell(entry));
 
     if (incident) {
         return { message: ofIncident(page, incident), told: async (): Promise<void> => await save.incident(afterTelling(incident)) };
+    }
+
+    const spell = slow.find((entry) => shouldTell(entry));
+
+    if (spell) {
+        return { message: ofSpell(page, spell), told: async (): Promise<void> => await save.slow(afterTelling(spell)) };
     }
 
     const planned = work.find((entry) => shouldTell(entry));
@@ -106,13 +128,13 @@ const dueOf = (page: ResolvedPage, { incidents, work }: Pick<PageState, "inciden
 };
 
 /**
- * One message a run, for the oldest incident or planned work that needs one. What was over before the first could be sent has only the second, and
+ * One message a run, for the oldest incident, slow part or planned work that needs one. What was over before the first could be sent has only the second, and
  * planned work none. An answer that gets lost can mean the same message twice: better than none.
  */
 export const sendMessage = async (
     page: ResolvedPage,
     env: Record<string, unknown>,
-    state: Pick<PageState, "incidents" | "work">,
+    state: Pick<PageState, "incidents" | "slow" | "work">,
     send: Io["fetch"],
     save: Save,
 ): Promise<void> => {

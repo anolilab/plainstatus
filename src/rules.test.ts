@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Reading } from "./config.ts";
 import type { Planned } from "./planned.ts";
 import type { Incident, PageState, Work } from "./rules.ts";
-import { afterTelling, EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
+import { afterTelling, EMPTY_STATE, nextState, publicStatus, shouldTell } from "./rules.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 30, 12);
@@ -215,6 +215,61 @@ describe("what the webhook hears about planned work", () => {
 
     it("is nothing where nobody asked for it", () => {
         expect(after([known(short, "sent")], [short], 5, false)).toEqual([]);
+    });
+});
+
+describe("what the webhook hears about slow parts", () => {
+    /** Every message of the rows, as the webhook takes each the minute it is due. */
+    const heard = (rows: Record<string, string>, canTellSlow = true): [string, string[]][] => {
+        const messages: [string, string[]][] = [];
+        const configs = Object.keys(rows).map((id) => {
+            return { hidden: id.startsWith("hidden"), id };
+        });
+        let state = EMPTY_STATE;
+
+        for (let minute = 0; minute < Math.max(...Object.values(rows).map((row) => row.length)); minute++) {
+            const readings = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, READINGS[row[minute] ?? "-"]]));
+
+            state = nextState(state, configs, { canPost: true, canTell: true, canTellSlow, now: at(minute), planned: [], readings });
+            state = {
+                ...state,
+                slow: state.slow.map((spell) => {
+                    if (!shouldTell(spell)) {
+                        return spell;
+                    }
+
+                    messages.push([spell.endedAt === null ? "slow" : "slow-over", spell.parts]);
+
+                    return afterTelling(spell);
+                }),
+            };
+        }
+
+        return messages;
+    };
+    const late = (minutes: number): string => `www${"s".repeat(minutes)}`;
+
+    it.each([
+        ["nothing after nine late minutes", { site: late(9) }, []],
+        ["once after ten", { site: late(15) }, [["slow", ["site"]]]],
+        [
+            "also when it is fast again",
+            { site: `${late(10)}www` },
+            [
+                ["slow", ["site"]],
+                ["slow-over", ["site"]],
+            ],
+        ],
+        ["once for parts that were late together", { api: late(12), site: late(12) }, [["slow", ["api", "site"]]]],
+        ["of a hidden part as well", { hiddenJob: late(12), site: "w".repeat(15) }, [["slow", ["hiddenJob"]]]],
+        ["nothing of a part that is late on its way out of an outage", { site: `wwwddd${"s".repeat(15)}` }, []],
+        ["no end when it goes down instead", { site: `${late(10)}ddd` }, [["slow", ["site"]]]],
+    ] as const)("is %s", (_name, rows, messages) => {
+        expect(heard(rows)).toEqual(messages);
+    });
+
+    it("is nothing where nobody asked for it", () => {
+        expect(heard({ site: late(12) }, false)).toEqual([]);
     });
 });
 

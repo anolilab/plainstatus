@@ -230,7 +230,7 @@ This is a promise: fields may be added, but none is changed or taken away. Look 
 | `contact` | An address or `mailto:` for people for whom something does not work although the page says it does |
 | `home` | A link to your product |
 | `links` | More links at the bottom: `[{ text: "Imprint", url: "https://example.com/imprint" }]` |
-| `webhook` | `{ format: "slack", url: secret("WEBHOOK_URL") }`, or `"discord"`, `"text"`, `"json"`. With `planned: true` it also hears when planned work starts and when it is over: `json` then says `"state": "planned"` and `"planned-over"` |
+| `webhook` | `{ format: "slack", url: secret("WEBHOOK_URL") }`, or `"discord"`, `"text"`, `"json"`. With `planned: true` it also hears when planned work starts and when it is over: `json` then says `"state": "planned"` and `"planned-over"`. With `slow: true` it also hears when a part stays slow for ten minutes, and when it is fast again: `"slow"` and `"slow-over"` |
 | `brand` | [Your own look](#your-own-look) |
 
 A part has `slowAfter` as well: the milliseconds after which an answer is slow, five seconds if you say nothing.

@@ -10,7 +10,7 @@ import type { Planned } from "./planned.ts";
 import { isSameWork, readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
 import { canReport, isReporting, loadReports, readReports, takeReport } from "./reports.ts";
-import type { Incident, PageState, PublicStatus, Work } from "./rules.ts";
+import type { Incident, PageState, PublicStatus, Spell, Work } from "./rules.ts";
 import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
 import { askSuppliers, publicSuppliers } from "./suppliers.ts";
 import { withTables } from "./table.ts";
@@ -105,6 +105,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
     const state = nextState(before, page.parts, {
         canPost: app !== undefined,
         canTell: page.webhook !== undefined,
+        canTellSlow: page.webhook?.slow === true,
         canTellWork: page.webhook?.planned === true,
         isWaiting: reporting.some((part) => !part.hidden && canReport(part, env)),
         now,
@@ -125,12 +126,17 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
 
         await save(env.DB, page.id, minute, kept);
     };
+    const keepSlow = async (changed: Spell): Promise<void> => {
+        kept = { ...kept, slow: kept.slow.map((spell) => (spell.startedAt === changed.startedAt ? changed : spell)) };
+
+        await save(env.DB, page.id, minute, kept);
+    };
     const keepWork = async (changed: Work): Promise<void> => {
         kept = { ...kept, work: kept.work.map((work) => (isSameWork(work, changed) ? changed : work)) };
 
         await save(env.DB, page.id, minute, kept);
     };
-    const message = await Promise.allSettled([sendMessage(page, env, state, io.fetch, { incident: keep, work: keepWork })]);
+    const message = await Promise.allSettled([sendMessage(page, env, state, io.fetch, { incident: keep, slow: keepSlow, work: keepWork })]);
     // After it, as both write the same row. A chat that does not answer must not keep the post back.
     const post = await Promise.allSettled([app && updatePosts(app, page, kept.incidents, io.fetch, keep)]);
     const reasons = reasonsOf([...message, ...post]);

@@ -40,6 +40,8 @@
     "message_over": "{name} works again since {since}, after {duration}. It was: {title}.",
     "message_planned": "{name}: planned work is running: {title}.",
     "message_planned_over": "{name}: planned work is over: {title}.",
+    "message_slow": "{name}: slow since {since}: {parts}.",
+    "message_slow_over": "{name}: no longer slow since {since}: {parts}.",
     "no_problem": "No problem",
     "no_problem_for": "No problem in {days, plural, one {the last day} other {the last # days}}.",
     "no_problem_found": "Our checks find no problem right now.",

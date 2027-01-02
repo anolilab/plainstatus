@@ -287,7 +287,7 @@ describe("a minute", () => {
         world.page.suppliers = ["a", "b", "c"].map((name) => {
             return { home: "https://supplier.example", name, url: "https://supplier.example/status.json" };
         });
-        world.page.webhook = { format: "text", planned: true, url: secret("WEBHOOK_URL") };
+        world.page.webhook = { format: "text", planned: true, slow: true, url: secret("WEBHOOK_URL") };
         world.env["WEBHOOK_URL"] = "https://chat.example/";
         // No part answers, the webhook does neither, a post opens, and planned work starts.
         world.answers = {
@@ -578,6 +578,25 @@ describe("a message", () => {
 
         expect(told[0]?.body.startsWith(start)).toBe(true);
         expect(told[0]?.type).toBe(type);
+    });
+
+    it("comes when a part stays slow and when it is fast again, if asked", async () => {
+        listen("json");
+        world.env["DOCUMENTS"] = service(healthy);
+        world.page.webhook = { format: "json", slow: true, url: secret("WEBHOOK_URL") };
+        world.answers[GATEWAY] = () => Response.json({ share: 0.3 });
+        await pass(0, 14);
+        world.answers[GATEWAY] = healthy;
+        await pass(14, 18);
+
+        expect(told.map(({ body }) => JSON.parse(body) as { state: string; text: string })).toMatchObject([
+            { parts: ["models"], state: "slow", text: "Example: slow since 30 December 2026 at 23:50 UTC: Models. https://status.example/" },
+            {
+                parts: ["models"],
+                state: "slow-over",
+                text: "Example: no longer slow since 31 December 2026 at 00:04 UTC: Models. https://status.example/",
+            },
+        ]);
     });
 
     describe("about planned work", () => {
