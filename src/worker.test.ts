@@ -708,8 +708,12 @@ describe("the Worker", () => {
     it("keeps its promise about the JSON", async () => {
         world.answers[SITE] = down;
         await minutes(0, 3);
+        // The Worker reads the real clock, and what the readings say is only believed for ten minutes.
+        vi.useFakeTimers({ now: START + 3 * MINUTE, toFake: ["Date"] });
 
         const body = await (await ask("/example.json")).json();
+
+        vi.useRealTimers();
 
         expect(Object.keys(body as object)).toEqual(["checkedAt", "parts", "state", "suppliers"]);
         expect(body).toMatchObject({ checkedAt: "2026-12-30T23:52:00.000Z", state: "down" });
