@@ -124,7 +124,7 @@ Without a word for that long it counts as failed. A body of `slow` or `down` say
 
 ### A part that is not on the page
 
-`hidden: true` on a part: it is checked, and your `webhook` tells you, but it is not on the page, not in the JSON and in no post.
+`hidden: true` on a part: it is checked, and your `webhook` tells you, but it is not on the page, not in the JSON, in no post and has no badge.
 
 > It is out of the way, and **not a secret**. `status.config.ts` lies in your public repository, and whoever looks there reads its name and address.
 
@@ -167,10 +167,11 @@ shows the page on your computer in every state, with made-up results. Change som
 
 ### For your own programs
 
-`GET /<page>.svg` is a badge, and `GET /<page>.json` everything the page knows:
+`GET /<page>.svg` is a badge, `GET /<page>/<part>.svg` one for a single part, with its name on it, and `GET /<page>.json` everything the page knows:
 
 ```md
 [![Status](https://example-status.you.workers.dev/example.svg)](https://status.example.com)
+[![API](https://example-status.you.workers.dev/example/api.svg)](https://status.example.com)
 ```
 
 ```jsonc

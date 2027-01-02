@@ -1,4 +1,4 @@
-/** How the whole page is, as a small picture for a README or a website. */
+/** How the whole page is, or one part of it, as a small picture for a README or a website. */
 import type { ResolvedPage } from "./config.ts";
 import { escapeMarkup as escape } from "./escape.ts";
 import type { PublicState } from "./rules.ts";
@@ -9,8 +9,14 @@ const COLOURS: Record<PublicState, string> = { down: "#c10013", planned: "#5c5d6
 const PADDING = 7;
 const NARROW = /[\s.fijlrtíł]/u;
 const WIDE = /[A-ZmwÉ]/u;
+/** Chinese, Japanese, Korean and emoji fill a square, and a part can be named in them. */
+const SQUARE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u;
 
 const letterOf = (letter: string): number => {
+    if (SQUARE.test(letter)) {
+        return 11;
+    }
+
     if (NARROW.test(letter)) {
         return 4;
     }
@@ -21,9 +27,10 @@ const letterOf = (letter: string): number => {
 /** Nobody can measure letters here. This is close to the font, and the text is told to be exactly as wide. */
 const widthOf = (text: string): number => Math.round([...text].reduce((width, letter) => width + letterOf(letter), 0));
 
-export const badgeOf = ({ language }: Pick<ResolvedPage, "language">, state: PublicState): string => {
+/** `part` is the name of the one part it is about. Without it the badge says "Status". */
+export const badgeOf = ({ language }: Pick<ResolvedPage, "language">, state: PublicState, part?: string): string => {
     const texts = TEXTS[language];
-    const [label, word] = [texts.status(), texts[`state_${state}`]()];
+    const [label, word] = [part ?? texts.status(), texts[`state_${state}`]()];
     const left = widthOf(label) + 2 * PADDING;
     const width = left + widthOf(word) + 2 * PADDING;
     const line = (text: string, x: number): string => `<text x="${String(x)}" y="14" textLength="${String(widthOf(text))}">${escape(text)}</text>`;

@@ -40,8 +40,8 @@ export interface PartConfig {
     group?: string;
 
     /**
-     * Checked, and you get the message, but it is not on the page, not in the JSON and in no post. It needs a `webhook`. It is no secret: who can read
-     * this file, in a public repository everyone, reads its name and address here.
+     * Checked, and you get the message, but it is not on the page, not in the JSON, in no post and has no badge. It needs a `webhook`. It is no secret:
+     * who can read this file, in a public repository everyone, reads its name and address here.
      */
     hidden?: boolean;
     /** Keeps the history: do not change it later. */
