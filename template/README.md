@@ -64,6 +64,6 @@ then `npm run deploy`, commit and push.
 - **Your own look.** Fill in `brand` in `status.config.ts` and run `npm run preview`: it shows the page on this computer, in every state. Your files go into
   this repository, or the page cannot be built.
 - **A message to you.** Add `webhook: { format: "slack", url: secret("WEBHOOK_URL") }` to `status.config.ts` ("discord", "text" and "json" work too), run
-  `npx wrangler secret put WEBHOOK_URL`, then `npm run deploy`.
+  `npx wrangler secret put WEBHOOK_URL`, then `npm run deploy`. With `planned: true` in it you also hear when planned work starts and when it is over.
 - **Deploys by GitHub.** Store a Cloudflare token (template "Edit Cloudflare Workers", and "D1: Edit") as the repository secret `CLOUDFLARE_API_TOKEN`.
   "Checker" then deploys each change. Without it, run `npm run deploy` after you change the checks.

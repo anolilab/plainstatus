@@ -3,7 +3,7 @@
 import type { PartConfig, Reading } from "./config.ts";
 import { DAY, DAYS_SHOWN, MINUTE, SILENT_AFTER } from "./limits.ts";
 import type { Planned } from "./planned.ts";
-import { plannedFor } from "./planned.ts";
+import { isPlannedAt, isSameWork, plannedFor } from "./planned.ts";
 
 export interface Part {
     id: string;
@@ -27,6 +27,14 @@ export interface Incident {
     parts: string[];
     post: PostState;
     startedAt: number;
+}
+
+/** Planned work that the webhook was told about, or is about to be. It is forgotten a minute after its end was told. */
+export interface Work extends Planned {
+    /** When it was found to be over. Null: it runs. */
+    endedAt: number | null;
+    /** What the webhook was told: "sent" that it runs, "done" that it is over. */
+    message: "done" | "sent" | "wanted";
 }
 
 /** Minutes of one UTC day. A day that is missing was not checked. */
@@ -142,13 +150,49 @@ export interface PageState {
     reporting: string[];
     /** The names of the suppliers that reported a problem of their own in this minute. */
     suppliers: string[];
+    /** The planned work whose start or end the webhook has still to hear, or whose end it will. */
+    work: Work[];
 }
 
-export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], suppliers: [] };
+export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], suppliers: [], work: [] };
 
-export const shouldTell = ({ endedAt, message }: Incident): boolean => (message === "sent" ? endedAt !== null : message === "wanted");
+/** For an incident and for planned work. */
+export const shouldTell = ({ endedAt, message }: Pick<Incident, "endedAt" | "message">): boolean =>
+    message === "sent" ? endedAt !== null : message === "wanted";
+
+/** As it is kept once the webhook took the message about it. */
+export const afterTelling = <Entry extends Pick<Incident, "endedAt" | "message">>(entry: Entry): Entry => {
+    return { ...entry, message: entry.endedAt === null ? "sent" : "done" };
+};
 
 export const shouldPost = ({ endedAt, post }: Incident): boolean => (post.state === "open" ? endedAt !== null : post.state === "wanted");
+
+/** The work that runs now, and what the webhook was told of that is over. Work that was over before it heard of it is not worth a word. */
+const trackWork = (before: Work[], planned: Planned[], now: number): Work[] => {
+    const running = planned.filter((entry) => isPlannedAt(entry, now));
+    const open = before.filter(({ message }) => message !== "done");
+    const known = open.flatMap((work): Work[] => {
+        const entry = running.find((one) => isSameWork(one, work));
+
+        if (entry) {
+            return [{ ...entry, endedAt: null, message: work.message }];
+        }
+
+        if (work.message === "wanted") {
+            return [];
+        }
+
+        // Closed early, it left the list, and is over now. Otherwise it ended when it said it would.
+        return [{ ...work, endedAt: work.endedAt ?? Math.min(now, work.endsAt === null ? now : Date.parse(work.endsAt)) }];
+    });
+    const begun = running
+        .filter((entry) => open.every((work) => !isSameWork(entry, work)))
+        .map((entry): Work => {
+            return { ...entry, endedAt: null, message: "wanted" };
+        });
+
+    return [...known, ...begun];
+};
 
 const isUnfinished = (incident: Incident): boolean => incident.endedAt === null || shouldTell(incident) || shouldPost(incident);
 
@@ -166,6 +210,8 @@ export interface Minute {
     canPost: boolean;
     /** There is a webhook. */
     canTell: boolean;
+    /** It asks about planned work as well. */
+    canTellWork?: boolean;
     /** For the first word of a part that reports itself: the checker runs, although it has nothing to tell yet. */
     isWaiting?: boolean;
     now: number;
@@ -179,7 +225,7 @@ export interface Minute {
 export const nextState = (
     state: PageState,
     configs: Pick<PartConfig, "hidden" | "id">[],
-    { canPost, canTell, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
+    { canPost, canTell, canTellWork = false, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
 ): PageState => {
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
     const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
@@ -218,6 +264,7 @@ export const nextState = (
         planned,
         reporting,
         suppliers,
+        work: canTellWork ? trackWork(state.work, planned, now) : [],
     };
 };
 

@@ -264,6 +264,6 @@ export const postsFrom = (page: ResolvedPage, issues: IssueAnswer[], comments: C
 export const plannedFrom = (posts: Post[], now: number): Planned[] =>
     posts
         .filter((post) => post.kind === "planned" && !isCalledOff(post) && (post.endsAt === null || Date.parse(post.endsAt) > now))
-        .map(({ endsAt, parts, startsAt }) => {
-            return { endsAt, parts, startsAt };
+        .map(({ endsAt, number, parts, startsAt, title }) => {
+            return { endsAt, number, parts, startsAt, title };
         });

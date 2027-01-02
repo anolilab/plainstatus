@@ -287,10 +287,13 @@ describe("a minute", () => {
         world.page.suppliers = ["a", "b", "c"].map((name) => {
             return { home: "https://supplier.example", name, url: "https://supplier.example/status.json" };
         });
-        world.page.webhook = { format: "text", url: secret("WEBHOOK_URL") };
+        world.page.webhook = { format: "text", planned: true, url: secret("WEBHOOK_URL") };
         world.env["WEBHOOK_URL"] = "https://chat.example/";
-        // No part answers, the webhook does neither, and a post opens.
-        world.answers = { [OUTSIDE]: healthy };
+        // No part answers, the webhook does neither, a post opens, and planned work starts.
+        world.answers = {
+            "https://status.example": () => Response.json([{ endsAt: null, parts: ["p0"], startsAt: new Date(START + 9 * MINUTE).toISOString() }]),
+            [OUTSIDE]: healthy,
+        };
         const run = async (minute: number): Promise<void> => {
             await tick(
                 world.page,
@@ -575,6 +578,96 @@ describe("a message", () => {
 
         expect(told[0]?.body.startsWith(start)).toBe(true);
         expect(told[0]?.type).toBe(type);
+    });
+
+    describe("about planned work", () => {
+        const time = (minute: number): string => new Date(START + minute * MINUTE).toISOString();
+        const move = { endsAt: time(5), number: 7, parts: ["documents"], startsAt: time(1), title: "Database move" };
+        const publish = (entries: object[]): void => {
+            world.answers["https://status.example"] = () => Response.json(entries);
+        };
+        const heard = () => told.map(({ body }) => JSON.parse(body) as { state: string; text: string });
+
+        beforeEach(() => {
+            listen("json");
+            // All works, so that nothing but the planned work is there to tell.
+            world.env["DOCUMENTS"] = service(healthy);
+            world.page.webhook = { format: "json", planned: true, url: secret("WEBHOOK_URL") };
+            publish([move]);
+        });
+
+        it("comes when it starts and when it is over, and never says that it works", async () => {
+            await pass(0, 9);
+
+            expect(heard()).toEqual([
+                {
+                    endedAt: null,
+                    page: "example",
+                    parts: ["documents"],
+                    startedAt: time(1),
+                    state: "planned",
+                    text: "Example: planned work is running: Database move. Until 30 December 2026 at 23:55 UTC. https://status.example/",
+                    url: "https://status.example/",
+                },
+                {
+                    endedAt: time(5),
+                    page: "example",
+                    parts: ["documents"],
+                    startedAt: time(1),
+                    state: "planned-over",
+                    text: "Example: planned work is over: Database move. https://status.example/",
+                    url: "https://status.example/",
+                },
+            ]);
+        });
+
+        it("does not call it over while the list cannot be read", async () => {
+            publish([{ ...move, endsAt: null }]);
+            await pass(0, 3);
+            delete world.answers["https://status.example"];
+            await pass(3, 9);
+
+            expect(heard().map(({ state }) => state)).toEqual(["planned"]);
+
+            publish([]);
+            await pass(9, 11);
+
+            expect(heard().map(({ state }) => state)).toEqual(["planned", "planned-over"]);
+        });
+
+        it("names the parts where an older build gave no title", async () => {
+            publish([{ endsAt: null, parts: [], startsAt: time(0) }]);
+            await pass(0, 1);
+
+            expect(heard()[0]?.text).toBe(
+                "Example: planned work is running: Website, Chats, Models, Reading documents, Browsing, Knowledge. The end is not known yet. https://status.example/",
+            );
+        });
+
+        it("comes again until the webhook takes it", async () => {
+            publish([{ ...move, endsAt: null }]);
+            await expect(pass(1, 2, () => new Response(null, { status: 500 }))).rejects.toThrow("The webhook answered 500");
+            await pass(2, 5);
+
+            expect(told).toHaveLength(2);
+        });
+
+        it("is not sent to a webhook that did not ask", async () => {
+            world.page.webhook = { format: "json", url: secret("WEBHOOK_URL") };
+            await pass(0, 9);
+
+            expect(told).toEqual([]);
+        });
+
+        it("goes out once, also in a minute that opens a post", async () => {
+            world.env["GITHUB_APP_ID"] = "42";
+            world.env["DOCUMENTS"] = service(down);
+            publish([{ ...move, endsAt: null, parts: ["site"], startsAt: time(9) }]);
+            await pass(0, 12);
+
+            expect(world.issues).toHaveLength(1);
+            expect(heard().map(({ state }) => state)).toEqual(["down", "planned"]);
+        });
     });
 
     it("is all that anyone hears about a hidden part", async () => {

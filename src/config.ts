@@ -59,6 +59,8 @@ export const WEBHOOK_FORMATS = ["discord", "json", "slack", "text"] as const;
 export interface Webhook {
     /** What the other side reads. "text" is the bare message, "json" has every detail. */
     format: (typeof WEBHOOK_FORMATS)[number];
+    /** Also one when planned work starts and one when it is over. Default: false. */
+    planned?: boolean;
     /** The address is a secret: whoever knows it can write there. */
     url: Secret;
 }
@@ -284,6 +286,7 @@ const problemsOf = ({
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(posts ? problemsOfPosts(posts) : []),
         ...(webhook ? problemsOfWebhook(webhook) : []),
+        ...(!posts && webhook?.planned ? ["its webhook asks about planned work, and it has no posts to plan it in"] : []),
         ...(shownParts({ parts }).length === 0 ? ["it has no parts to show"] : []),
         ...(webhook === undefined && parts.some(({ hidden }) => hidden) ? ["it has a hidden part and no webhook, so nobody would hear about it"] : []),
         ...(new Set(suppliers.map(({ name }) => name)).size < suppliers.length ? ["two suppliers have the same name"] : []),

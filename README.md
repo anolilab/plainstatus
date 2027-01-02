@@ -71,7 +71,7 @@ It wants your own changes saved in Git first, so `git diff` shows what it did, a
 
 - **It checks what has no address:** a private Worker, a database, an index, anything a Worker can ask
 - **Planned work is no outage:** announce it, and no alarm goes off while it lasts
-- **A message to you** in Slack, Discord or anywhere else when something is down, and when it is over
+- **A message to you** in Slack, Discord or anywhere else when something is down, and when it is over. Also when planned work starts and ends, if you ask
 - **A guard:** GitHub looks once an hour whether the checks still run
 - **Your own look:** logo, colours, font, icon and links, and not a word of ours
 - **The page stays up** when your product and the checks do not, as it lives somewhere else
@@ -204,7 +204,7 @@ This is a promise: fields may be added, but none is changed or taken away. Look 
 | `contact` | An address or `mailto:` for people for whom something does not work although the page says it does |
 | `home` | A link to your product |
 | `links` | More links at the bottom: `[{ text: "Imprint", url: "https://example.com/imprint" }]` |
-| `webhook` | `{ format: "slack", url: secret("WEBHOOK_URL") }`, or `"discord"`, `"text"`, `"json"` |
+| `webhook` | `{ format: "slack", url: secret("WEBHOOK_URL") }`, or `"discord"`, `"text"`, `"json"`. With `planned: true` it also hears when planned work starts and when it is over: `json` then says `"state": "planned"` and `"planned-over"` |
 | `brand` | [Your own look](#your-own-look) |
 
 A part has `slowAfter` as well: the milliseconds after which an answer is slow, five seconds if you say nothing.

@@ -38,6 +38,8 @@
     "message_down": "{name}: {title}. Desde el {since}.",
     "message_gone": "{name}: lo que estaba caído ya no se comprueba desde el {since}.",
     "message_over": "{name} vuelve a funcionar desde el {since}. Duración: {duration}. Era: {title}.",
+    "message_planned": "{name}: trabajos previstos en curso: {title}.",
+    "message_planned_over": "{name}: los trabajos previstos han terminado: {title}.",
     "no_problem": "Ningún problema",
     "no_problem_for": "Ningún problema en {days, plural, one {el último día} other {los últimos # días}}.",
     "no_problem_found": "Nuestras comprobaciones no encuentran ningún problema ahora mismo.",
