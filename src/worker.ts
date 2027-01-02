@@ -1,7 +1,7 @@
 /** The checker: a Worker on a schedule of one minute, for one page or several. */
 import { badgeOf } from "./badge.ts";
 import type { Io, Limit } from "./checks.ts";
-import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT, within } from "./checks.ts";
+import { addressOf, createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT, within } from "./checks.ts";
 import type { PageConfig, PartConfig, ResolvedPage } from "./config.ts";
 import { resolvePage, shownParts } from "./config.ts";
 import { minuteOf, runElsewhere } from "./elsewhere.ts";
@@ -91,13 +91,28 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
     const app = appOf(env, page.posts?.repository);
     const before = { ...EMPTY_STATE, ...(JSON.parse(row.state) as Partial<PageState>) };
     const reporting = page.parts.filter((part) => isReporting(part));
+    const ports = page.parts.flatMap(({ check, id }) => (check.kind === "tcp" ? [{ address: addressOf(check), id }] : []));
+    const taken = new Set<string>();
+    const watched: Io = {
+        ...io,
+        connect: async (host, port, signal) => {
+            await io.connect(host, port, signal);
+            taken.add(addressOf({ host, kind: "tcp", port }));
+        },
+    };
     const [planned, asked, reports, suppliers] = await Promise.all([
         limits.limit(async () => await askPlanned(page, before.planned, io, now, limits.timeout)),
         readParts(
             page.parts.filter((part) => !isReporting(part)),
             env,
-            io,
-            { ...limits, answered: new Set(before.parts.filter(({ state }) => state !== "unknown").map(({ id }) => id)), now },
+            watched,
+            {
+                ...limits,
+                now,
+                reached: new Set(
+                    ports.filter(({ address, id }) => before.parts.some((part) => part.id === id && part.reached === address)).map(({ id }) => id),
+                ),
+            },
         ),
         loadReports(env, page.id, reporting, { known: before.reporting, now }),
         askSuppliers(page, before, io.fetch, limits.limit),
@@ -106,6 +121,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
         canPost: app !== undefined,
         canTell: page.webhook !== undefined,
         canTellWork: page.webhook?.planned === true,
+        connected: Object.fromEntries(ports.filter(({ address }) => taken.has(address)).map(({ address, id }) => [id, address])),
         isWaiting: reporting.some((part) => !part.hidden && canReport(part, env)),
         now,
         planned,

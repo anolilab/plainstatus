@@ -119,20 +119,22 @@ const ask = async (send: Io["fetch"], url: string, options: RequestOptions, env:
     return response.status === 429 ? "unclear" : "down";
 };
 
+export const addressOf = ({ host, port }: Extract<Check, { kind: "tcp" }>): string => `${host}:${String(port)}`;
+
 /**
- * A refusal alone says nothing about the part. One that has answered before is not forbidden to us, so for that one it means that nothing takes the
- * connection any more.
+ * A refusal alone says nothing about the part. An address that took a connection before is not forbidden to us, so there it means that nothing takes
+ * the connection any more.
  */
-const knock = async (connect: Io["connect"], { host, port }: Extract<Check, { kind: "tcp" }>, hasAnswered: boolean, signal: AbortSignal): Promise<Answer> => {
+const knock = async (connect: Io["connect"], check: Extract<Check, { kind: "tcp" }>, hasConnected: boolean, signal: AbortSignal): Promise<Answer> => {
     try {
-        await connect(host, port, signal);
+        await connect(check.host, check.port, signal);
 
         return "works";
     } catch (error) {
-        if (!hasAnswered && error instanceof Error && REFUSED.test(error.message)) {
+        if (!hasConnected && error instanceof Error && REFUSED.test(error.message)) {
             throw new CannotSay(
                 "unclear",
-                `nothing takes a connection at ${host}:${String(port)}, or Cloudflare lets no Worker connect there. It counts as down once it has answered before`,
+                `nothing takes a connection at ${addressOf(check)}, or Cloudflare lets no Worker connect there. It counts as down once it has taken one`,
             );
         }
 
@@ -144,7 +146,7 @@ const tryOnce = async (
     check: Check,
     env: Record<string, unknown>,
     { connect, fetch: send }: Pick<Io, "connect" | "fetch">,
-    { hasAnswered, now }: { hasAnswered: boolean; now: number },
+    { hasConnected, now }: { hasConnected: boolean; now: number },
     signal: AbortSignal,
 ): Promise<Answer> => {
     if (check.kind === "custom") {
@@ -162,7 +164,7 @@ const tryOnce = async (
     }
 
     if (check.kind === "tcp") {
-        return await knock(connect, check, hasAnswered, signal);
+        return await knock(connect, check, hasConnected, signal);
     }
 
     if (check.kind === "worker") {
@@ -213,8 +215,8 @@ export const readParts = async (
     parts: PartConfig[],
     env: Record<string, unknown>,
     { connect, fetch: send, wait }: Io,
-    /** `answered`: the ids of the parts that a reading was ever had from. */
-    { answered = new Set(), limit, now, timeout }: { answered?: ReadonlySet<string>; limit: Limit; now: number; timeout: number },
+    /** `reached`: the ids of the `tcp` parts whose address has taken a connection before. */
+    { limit, now, reached = new Set(), timeout }: { limit: Limit; now: number; reached?: ReadonlySet<string>; timeout: number },
 ): Promise<Record<string, Reading | undefined>> => {
     const strictEnv = strict(env);
     const once = async ({ check, id, slowAfter = SLOW_AFTER }: PartConfig, from: Io["fetch"]): Promise<Answer> =>
@@ -224,7 +226,7 @@ export const readParts = async (
             try {
                 const answer = await within(
                     timeout,
-                    async (signal) => await tryOnce(check, strictEnv, { connect, fetch: from }, { hasAnswered: answered.has(id), now }, signal),
+                    async (signal) => await tryOnce(check, strictEnv, { connect, fetch: from }, { hasConnected: reached.has(id), now }, signal),
                 );
 
                 return answer === "works" && Date.now() - started > slowAfter ? "slow" : answer;

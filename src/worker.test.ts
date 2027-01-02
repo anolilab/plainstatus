@@ -351,6 +351,29 @@ describe("a minute", () => {
         await minutes(3, 6);
 
         expect(await statesAt(6)).toEqual({ database: "down", proxied: "unknown" });
+
+        // Another address under the same id has taken none yet.
+        world.page.parts = [{ check: tcp("moved.example", 5432), id: "database", name: "Database" }];
+        world.ports["moved.example"] = refused;
+        await minutes(6, 20);
+
+        expect(await statesAt(30)).toMatchObject({ database: "unknown" });
+        log.mockRestore();
+    });
+
+    it("does not take a port that only ever stayed silent as one it may connect to", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        world.page.parts = [{ check: tcp("database.example", 5432), id: "database", name: "Database" }];
+        world.ports = { "database.example": "timeout" };
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toEqual({ database: "down" });
+
+        world.ports = { "database.example": "proxy request failed, cannot connect to the specified address" };
+        await minutes(3, 6);
+
+        expect(log.mock.calls.flat().join(" ")).toContain('Part "database" cannot be checked');
         log.mockRestore();
     });
 
