@@ -1,7 +1,7 @@
 /** The checker: a Worker on a schedule of one minute, for one page or several. */
 import { badgeOf } from "./badge.ts";
 import type { Io, Limit } from "./checks.ts";
-import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT, within } from "./checks.ts";
+import { createLimit, readParts, timeoutFor, tooSlowFor, untilAborted, USER_AGENT, within } from "./checks.ts";
 import type { PageConfig, PartConfig, ResolvedPage } from "./config.ts";
 import { resolvePage, shownParts } from "./config.ts";
 import { minuteOf, runElsewhere } from "./elsewhere.ts";
@@ -97,7 +97,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
             page.parts.filter((part) => !isReporting(part)),
             env,
             io,
-            { ...limits, now },
+            { ...limits, now, reached: Object.fromEntries(before.parts.map(({ id, reached }) => [id, reached])) },
         ),
         loadReports(env, page.id, reporting, { known: before.reporting, now }),
         askSuppliers(page, before, io.fetch, limits.limit),
@@ -106,10 +106,11 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
         canPost: app !== undefined,
         canTell: page.webhook !== undefined,
         canTellWork: page.webhook?.planned === true,
+        connected: asked.connected,
         isWaiting: reporting.some((part) => !part.hidden && canReport(part, env)),
         now,
         planned,
-        readings: { ...asked, ...readReports(reporting, reports, env, now) },
+        readings: { ...asked.readings, ...readReports(reporting, reports, env, now) },
         reporting: reporting.map(({ id }) => id),
         suppliers,
     });
@@ -149,7 +150,27 @@ export const readStatus = async (page: PageConfig, db: D1Database, now: number):
     return { ...status, suppliers: publicSuppliers(page, state.suppliers, status.parts) };
 };
 
+/** For what nothing waits for, and whose failure says nothing new. */
+const letGo = async (promise: Promise<unknown>): Promise<void> => {
+    await Promise.allSettled([promise]);
+};
+
 const io: Io = {
+    connect: async (host, port, signal) => {
+        // Only the Workers runtime has it, and Node loads this file as well.
+        const { connect } = await import("cloudflare:sockets");
+        const socket = connect({ hostname: host, port });
+
+        // It fails with the same as `opened`.
+        letGo(socket.closed);
+
+        try {
+            await Promise.race([socket.opened, untilAborted(signal)]);
+        } finally {
+            // One that never stood may take its time.
+            letGo(socket.close());
+        }
+    },
     fetch: async (url, init) => await fetch(url, init),
     wait: async (ms) => {
         await new Promise((resolve) => {

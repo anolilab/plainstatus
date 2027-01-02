@@ -7,6 +7,8 @@ import { isPlannedAt, isSameWork, plannedFor } from "./planned.ts";
 
 export interface Part {
     id: string;
+    /** The `host:port` that last took a connection, for a `tcp` part. Only for that one does a refusal mean "down". */
+    reached?: string;
     /** The last readings, oldest first. */
     recent: { at: number; reading: Reading }[];
     /** When `state` began: the first of the readings that changed it. */
@@ -212,6 +214,8 @@ export interface Minute {
     canTell: boolean;
     /** It asks about planned work as well. */
     canTellWork?: boolean;
+    /** The `tcp` parts that took a connection in this minute, each with its address. */
+    connected?: Record<string, string>;
     /** For the first word of a part that reports itself: the checker runs, although it has nothing to tell yet. */
     isWaiting?: boolean;
     now: number;
@@ -225,10 +229,15 @@ export interface Minute {
 export const nextState = (
     state: PageState,
     configs: Pick<PartConfig, "hidden" | "id">[],
-    { canPost, canTell, canTellWork = false, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
+    { canPost, canTell, canTellWork = false, connected = {}, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
 ): PageState => {
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
-    const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
+    const parts = before.map((part) => {
+        const after = plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now);
+        const address = connected[part.id];
+
+        return address === undefined ? after : { ...after, reached: address };
+    });
     // A webhook that was taken out of the configuration is told nothing, also not when it comes back.
     const known = canTell
         ? state.incidents

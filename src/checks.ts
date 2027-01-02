@@ -4,6 +4,8 @@ import { fetchElsewhere } from "./elsewhere.ts";
 
 /** What a test replaces. */
 export interface Io {
+    /** Resolves once a TCP connection stands, and ends it. */
+    connect: (host: string, port: number, signal: AbortSignal) => Promise<void>;
     fetch: (url: string, init: RequestInit) => Promise<Response>;
     wait: (ms: number) => Promise<void>;
 }
@@ -16,6 +18,8 @@ export const USER_AGENT = "plainstatus";
 
 const SLOW_AFTER = 5000;
 const RETRY_AFTER = 2000;
+/** What Cloudflare says when it will not connect a Worker there, and no less when the port is closed or the name leads nowhere. */
+const REFUSED = /cannot connect to the specified address|TCP Loop detected|port .?25.? (?:is|are) prohibited/iu;
 /** Somewhere else: tells "the product does not answer" from "this checker reaches nothing". */
 const OUTSIDE_URL = "https://github.com/robots.txt";
 
@@ -115,19 +119,53 @@ const ask = async (send: Io["fetch"], url: string, options: RequestOptions, env:
     return response.status === 429 ? "unclear" : "down";
 };
 
-const tryOnce = async (check: Check, env: Record<string, unknown>, send: Io["fetch"], now: number, signal: AbortSignal): Promise<Answer> => {
+const addressOf = ({ host, port }: Extract<Check, { kind: "tcp" }>): string => `${host}:${String(port)}`;
+
+/**
+ * A refusal alone says nothing about the part. An address that took a connection before is not forbidden to us, so there it means that nothing takes
+ * the connection any more.
+ */
+const knock = async (connect: Io["connect"], check: Extract<Check, { kind: "tcp" }>, hasConnected: boolean, signal: AbortSignal): Promise<Answer> => {
+    try {
+        await connect(check.host, check.port, signal);
+
+        return "works";
+    } catch (error) {
+        if (!hasConnected && error instanceof Error && REFUSED.test(error.message)) {
+            throw new CannotSay(
+                "unclear",
+                `nothing takes a connection at ${addressOf(check)}, or Cloudflare lets no Worker connect there. It counts as down once it has taken one`,
+            );
+        }
+
+        throw error;
+    }
+};
+
+/** Never resolves, and fails once the time is up. For what does not take a signal. */
+export const untilAborted = async (signal: AbortSignal): Promise<never> =>
+    await new Promise<never>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("timeout")));
+    });
+
+const tryOnce = async (
+    check: Check,
+    env: Record<string, unknown>,
+    { connect, fetch: send }: Pick<Io, "connect" | "fetch">,
+    { hasConnected, now }: { hasConnected: boolean; now: number },
+    signal: AbortSignal,
+): Promise<Answer> => {
     if (check.kind === "custom") {
-        return await Promise.race([
-            check.run(env, signal),
-            new Promise<never>((_resolve, reject) => {
-                signal.addEventListener("abort", () => reject(new Error("timeout")));
-            }),
-        ]);
+        return await Promise.race([check.run(env, signal), untilAborted(signal)]);
     }
 
     if (check.kind === "report") {
         // `reports.ts` reads these.
         throw new CannotSay("unasked", "it reports itself");
+    }
+
+    if (check.kind === "tcp") {
+        return await knock(connect, check, hasConnected, signal);
     }
 
     if (check.kind === "worker") {
@@ -173,20 +211,38 @@ export const within = async <T>(timeout: number, run: (signal: AbortSignal) => P
 /** A part that may be slower than the time it gets would be called down before it is called slow. */
 export const tooSlowFor = (parts: PartConfig[], timeout: number): PartConfig[] => parts.filter(({ slowAfter = SLOW_AFTER }) => slowAfter >= timeout);
 
-/** One reading per part. A part without one could not be checked, which is never "down". */
+/** What one minute found. */
+export interface Found {
+    /** The `tcp` parts that took a connection, each with its address. */
+    connected: Record<string, string>;
+    /** A part without one could not be checked, which is never "down". */
+    readings: Record<string, Reading | undefined>;
+}
+
+/** One reading per part. */
 export const readParts = async (
     parts: PartConfig[],
     env: Record<string, unknown>,
-    { fetch: send, wait }: Io,
-    { limit, now, timeout }: { limit: Limit; now: number; timeout: number },
-): Promise<Record<string, Reading | undefined>> => {
+    { connect, fetch: send, wait }: Io,
+    /** `reached`: for each `tcp` part, the address that last took a connection. */
+    { limit, now, reached = {}, timeout }: { limit: Limit; now: number; reached?: Partial<Record<string, string>>; timeout: number },
+): Promise<Found> => {
     const strictEnv = strict(env);
+    const connected: Record<string, string> = {};
     const once = async ({ check, id, slowAfter = SLOW_AFTER }: PartConfig, from: Io["fetch"]): Promise<Answer> =>
         await limit(async () => {
             const started = Date.now();
 
             try {
-                const answer = await within(timeout, async (signal) => await tryOnce(check, strictEnv, from, now, signal));
+                const address = check.kind === "tcp" ? addressOf(check) : undefined;
+                const answer = await within(
+                    timeout,
+                    async (signal) => await tryOnce(check, strictEnv, { connect, fetch: from }, { hasConnected: address === reached[id], now }, signal),
+                );
+
+                if (address !== undefined && answer === "works") {
+                    connected[id] = address;
+                }
 
                 return answer === "works" && Date.now() - started > slowAfter ? "slow" : answer;
             } catch (error) {
@@ -219,16 +275,22 @@ export const readParts = async (
         );
     }
 
-    const overNetwork = answers.filter(({ answer, part }) => part.check.kind === "http" && answer !== "unasked");
+    const isOverNetwork = ({ check }: PartConfig): boolean => check.kind === "http" || check.kind === "tcp";
+    // A refused port says nothing about the network, so it is no sign that something answered.
+    const overNetwork = answers.filter(
+        ({ answer, part }) => answer !== "unasked" && isOverNetwork(part) && !(answer === "unclear" && part.check.kind === "tcp"),
+    );
     const isCutOff = overNetwork.length > 0 && overNetwork.every(({ answer }) => answer === "silent") && !(await reachesOutside(send, timeout));
 
-    return Object.fromEntries(
+    const readings = Object.fromEntries(
         answers.map(({ answer, part }) => {
-            if (answer === "unasked" || answer === "unclear" || (isCutOff && part.check.kind === "http")) {
+            if (answer === "unasked" || answer === "unclear" || (isCutOff && isOverNetwork(part))) {
                 return [part.id, undefined];
             }
 
             return [part.id, answer === "down" || answer === "silent" ? (part.failsAs ?? "down") : answer];
         }),
     );
+
+    return { connected, readings };
 };

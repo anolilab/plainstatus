@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createLimit, timeoutFor, USER_AGENT } from "./checks.ts";
 import type { ResolvedPage, Webhook } from "./config.ts";
-import { custom, http, report, resolvePage, secret, worker } from "./config.ts";
+import { custom, http, report, resolvePage, secret, tcp, worker } from "./config.ts";
 import { Elsewhere } from "./elsewhere.ts";
 import { postsFrom } from "./issues.ts";
 import type { CheckerEnv } from "./worker.ts";
@@ -45,6 +45,8 @@ const world = {} as {
     github: GitHub;
     issues: Issue[];
     page: ResolvedPage;
+    /** What a host says to a connection. One that is missing takes it. */
+    ports: Record<string, string>;
     runtime: Miniflare;
     waits: number[];
 };
@@ -84,6 +86,13 @@ const fakeGitHub: GitHub = ({ body, method, path }) => {
 };
 
 const io = {
+    connect: async (host: string): Promise<void> => {
+        const refusal = world.ports[host];
+
+        if (refusal !== undefined) {
+            throw new Error(refusal);
+        }
+    },
     fetch: async (address: string, init: RequestInit): Promise<Response> => {
         const { hostname, origin, pathname: path } = new URL(address);
 
@@ -140,6 +149,7 @@ beforeEach(async () => {
     await world.db.batch(["page", "report"].map((table) => world.db.prepare(`DROP TABLE IF EXISTS ${table}`)));
     world.answers = { [BACKEND]: healthy, [GATEWAY]: healthy, [OUTSIDE]: healthy, [SITE]: healthy };
     world.issues = [];
+    world.ports = {};
     world.calls = [];
     world.waits = [];
     world.github = fakeGitHub;
@@ -321,6 +331,76 @@ describe("a minute", () => {
         expect(world.issues).toHaveLength(1);
         expect(asked).toHaveLength(callsFor(20, 1, 3));
         expect(callsFor(20, 1, 3)).toBeLessThanOrEqual(CALLS);
+    });
+
+    it("calls a closed port down only when it has answered before, as Cloudflare refuses a forbidden one the same way", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+        const refused = "proxy request failed, cannot connect to the specified address";
+
+        world.page.parts = [
+            { check: tcp("database.example", 5432), id: "database", name: "Database" },
+            { check: tcp("proxied.example", 443), id: "proxied", name: "Proxied" },
+        ];
+        world.ports = { "proxied.example": refused };
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toEqual({ database: "works", proxied: "unknown" });
+        expect(log.mock.calls.flat().join(" ")).toContain('Part "proxied" cannot be checked: nothing takes a connection at proxied.example:443');
+
+        world.ports["database.example"] = refused;
+        await minutes(3, 6);
+
+        expect(await statesAt(6)).toEqual({ database: "down", proxied: "unknown" });
+
+        // Another address under the same id has taken none yet.
+        world.page.parts = [{ check: tcp("moved.example", 5432), id: "database", name: "Database" }];
+        world.ports["moved.example"] = refused;
+        await minutes(6, 20);
+
+        // Right after the last minute: later everything is unknown for being old.
+        expect(await statesAt(20)).toMatchObject({ database: "unknown" });
+        log.mockRestore();
+    });
+
+    it("does not call a website down when the checker reaches nothing, because a port beside it is refused", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        world.page.parts = [
+            { check: http(SITE), id: "site", name: "Website" },
+            { check: tcp("proxied.example", 443), id: "proxied", name: "Proxied" },
+        ];
+        world.ports = { "proxied.example": "proxy request failed, cannot connect to the specified address" };
+        world.answers = {};
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toEqual({ proxied: "unknown", site: "unknown" });
+        log.mockRestore();
+    });
+
+    it("does not take a port that only ever stayed silent as one it may connect to", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        world.page.parts = [{ check: tcp("database.example", 5432), id: "database", name: "Database" }];
+        world.ports = { "database.example": "timeout" };
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toEqual({ database: "down" });
+
+        world.ports = { "database.example": "proxy request failed, cannot connect to the specified address" };
+        await minutes(3, 6);
+
+        expect(log.mock.calls.flat().join(" ")).toContain('Part "database" cannot be checked');
+        log.mockRestore();
+    });
+
+    it("does not call a port down when the checker reaches nothing at all", async () => {
+        world.page.parts = [{ check: tcp("shut.example", 5432), id: "shut", name: "Shut" }];
+        world.ports = { "shut.example": "Network connection lost." };
+        world.answers = {};
+        // Any other failure than a refusal counts at once, but not here.
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toEqual({ shut: "unknown" });
     });
 
     it("raises no alarm for planned work, also when the page cannot be read for a while", async () => {

@@ -67,6 +67,28 @@ describe("a part", () => {
     });
 });
 
+describe("the address a port was last reached at", () => {
+    const after = (minutes: Record<string, string>[]): string | undefined => {
+        let state = EMPTY_STATE;
+
+        for (const [minute, connected] of minutes.entries()) {
+            const readings = { database: "down" as const };
+
+            state = nextState(state, [{ id: "database" }], { canPost: false, canTell: false, connected, now: at(minute), planned: [], readings });
+        }
+
+        return state.parts[0]?.reached;
+    };
+
+    it.each([
+        ["none while it never took a connection", [{}, {}, {}], undefined],
+        ["kept while it takes none", [{ database: "one:1" }, {}, {}], "one:1"],
+        ["the new one once that takes a connection", [{ database: "one:1" }, { database: "two:2" }, {}], "two:2"],
+    ] as const)("is %s", (_name, connected, address) => {
+        expect(after([...connected])).toBe(address);
+    });
+});
+
 describe("an incident", () => {
     const incidentsOf = (rows: Record<string, string>, canPost = true): Incident[] => play(rows, canPost).flatMap(({ incidents }) => incidents);
 
