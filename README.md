@@ -141,6 +141,32 @@ const suppliers: Supplier[] = [
 
 It explains and never decides: your part is as your own check found it. It reads `{ "status": { "indicator": "minor" } }`, which many services offer, and the JSON of a page like this one. For anything else give it a `read`, as in `http`. One that does not answer said nothing.
 
+### A message in your chat
+
+Add `webhook` to the page, store the address with `npx wrangler secret put WEBHOOK_URL`, and deploy.
+
+```ts
+const webhook: Webhook = { format: "slack", url: secret("WEBHOOK_URL") };
+```
+
+The format is what the other side reads:
+
+| Where it goes | `format` |
+| --- | --- |
+| Discord | `"discord"` |
+| Slack, Mattermost, Google Chat, Webex | `"slack"` |
+| Matrix, through a generic webhook of the hookshot bridge | `"slack"` |
+| Zulip, through its Slack-compatible webhook | `"slack"` |
+| Microsoft Teams, through a Workflows webhook | `"slack"`. Try it first: their guide shows this request, but speaks of cards elsewhere |
+| ntfy | `"text"` |
+| A program of your own | `"json"`: `text`, and beside it `page`, `url`, `parts`, `state`, `startedAt` and `endedAt` |
+
+This follows what each of them documents, and not all were tried. You need not wait for an outage to see whether yours takes it. For `"slack"`:
+
+```bash
+curl -H "Content-Type: application/json" -d '{"text": "A test"}' "$WEBHOOK_URL"
+```
+
 ### Your own look
 
 The page can carry any brand. Nothing on it says plainstatus then, and nothing has to be written in CSS.
