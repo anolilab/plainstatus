@@ -46,6 +46,8 @@ export interface PartConfig {
     hidden?: boolean;
     /** Keeps the history: do not change it later. */
     id: string;
+    /** Makes the name on the page lead there: to what the part is, or to where people read about it. It is public. */
+    link?: string;
     name: string;
     /** The title of a post that opens by itself. */
     problem?: string;
@@ -296,6 +298,9 @@ const problemsOf = ({
         ]),
         ...[...twice].map((entry) => `two parts have the id "${entry}"`),
         ...parts.flatMap((part) => problemsOfCheck(part.check).map((problem) => `part "${part.id}": ${problem}`)),
+        ...parts
+            .filter(({ link }) => link !== undefined && !isWebAddress(link))
+            .map(({ id: part, link }) => `part "${part}": the link "${String(link)}" is not a web address`),
     ];
 };
 

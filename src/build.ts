@@ -42,8 +42,8 @@ export const buildSite = (
         links,
         name,
         // Never the checks: this is written into the page.
-        parts: shownParts(page).map(({ about, group, id, name: partName, problem }) => {
-            return { about, group, id, name: partName, problem };
+        parts: shownParts(page).map(({ about, group, id, link, name: partName, problem }) => {
+            return { about, group, id, link, name: partName, problem };
         }),
         timeZone,
         url,

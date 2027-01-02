@@ -105,6 +105,8 @@ export default definePage({
 });
 ```
 
+`link` on a part makes its name on the page lead there.
+
 A check wants a 200 (`accept` for others) and follows no redirect: write the address it leads to. The configuration never leaves the Worker, and names secrets instead of holding them.
 
 ### A part that reports itself

@@ -26,6 +26,7 @@ export interface PagePart {
     about?: string;
     group?: string;
     id: string;
+    link?: string;
     name: string;
     problem?: string;
 }

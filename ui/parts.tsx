@@ -29,7 +29,7 @@ const Part = ({ isInGroup = false, part, phase }: { isInGroup?: boolean; part: L
         <li class={`${ROW} pt-4`}>
             <div class={`${LINE} ${inset}`}>
                 <span class="min-w-0 font-medium wrap-anywhere" lang={lang}>
-                    {part.name}
+                    {part.link === undefined ? part.name : <a href={part.link}>{part.name}</a>}
                 </span>
                 <Mark phase={phase} state={part.state}>
                     {stateWord(texts, part.state)}
