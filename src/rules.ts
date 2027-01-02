@@ -157,9 +157,9 @@ export interface PageState {
     planned: Planned[];
     /** The parts that reported themselves in the last minute's configuration. */
     reporting: string[];
-    /** The names of the suppliers that reported a problem of their own in this minute. */
     /** The parts that stayed slow, now or until the webhook heard that it is over. */
     slow: Spell[];
+    /** The names of the suppliers that reported a problem of their own in this minute. */
     suppliers: string[];
     /** The planned work whose start or end the webhook has still to hear, or whose end it will. */
     work: Work[];
@@ -167,7 +167,7 @@ export interface PageState {
 
 export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], slow: [], suppliers: [], work: [] };
 
-/** For an incident and for planned work. */
+/** For an incident, for slow parts and for planned work. */
 export const shouldTell = ({ endedAt, message }: Pick<Incident, "endedAt" | "message">): boolean =>
     message === "sent" ? endedAt !== null : message === "wanted";
 

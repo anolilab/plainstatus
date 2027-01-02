@@ -1,4 +1,4 @@
-/** Tells the owner, in a chat or anywhere else, that something went down and that it is over. And, if asked, about planned work. */
+/** Tells the owner, in a chat or anywhere else, that something went down and that it is over. And, if asked, about slow parts and planned work. */
 import type { Io } from "./checks.ts";
 import { USER_AGENT } from "./checks.ts";
 import type { ResolvedPage, Webhook } from "./config.ts";
@@ -129,7 +129,7 @@ const dueOf = (page: ResolvedPage, { incidents, slow, work }: Pick<PageState, "i
 
 /**
  * One message a run, for the oldest incident, slow part or planned work that needs one. What was over before the first could be sent has only the second, and
- * planned work none. An answer that gets lost can mean the same message twice: better than none.
+ * slow parts and planned work none. An answer that gets lost can mean the same message twice: better than none.
  */
 export const sendMessage = async (
     page: ResolvedPage,
