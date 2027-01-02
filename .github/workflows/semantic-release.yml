@@ -84,3 +84,22 @@
                     "GIT_COMMITTER_NAME": "github-actions-shell"
                     "GIT_COMMITTER_EMAIL": "github-actions[bot]@users.noreply.github.com"
                 "run": "pnpm exec semantic-release"
+
+            # A repository that runs a page of this package can take a new release at once: it is named in the variable
+            # DEPLOY_REPOSITORY and listens for `plainstatus-release`. Without the variable nothing happens here.
+            -   "name": "Tell who deploys on a release"
+                "if": "github.ref == 'refs/heads/main' && vars.DEPLOY_REPOSITORY != ''"
+                # The release is out by now, and stays good when the other side cannot be told. It shows as a warning.
+                "continue-on-error": true
+                "env":
+                    "GH_TOKEN": "${{ secrets.SEMANTIC_RELEASE_GITHUB_TOKEN }}"
+                    "REPOSITORY": "${{ vars.DEPLOY_REPOSITORY }}"
+                "run": |
+                    tag="$(git tag --points-at HEAD --list 'v*')"
+
+                    # No release this time, so the commit has no tag.
+                    if [[ -z "$tag" ]]; then
+                        exit 0
+                    fi
+
+                    gh api "repos/$REPOSITORY/dispatches" -f "event_type=plainstatus-release" -f "client_payload[version]=${tag#v}"
