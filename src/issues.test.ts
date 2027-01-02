@@ -179,8 +179,8 @@ describe("what the checker is told", () => {
             [],
         );
 
-        expect(plannedFrom(posts, NOW)).toMatchObject([
-            { endsAt: "2027-01-03T06:00:00.000Z", number: 2, parts: ["files"], startsAt: "2027-01-03T05:00:00.000Z" },
+        expect(plannedFrom(posts, NOW)).toEqual([
+            { endsAt: "2027-01-03T06:00:00.000Z", number: 2, parts: ["files"], startsAt: "2027-01-03T05:00:00.000Z", title: "Move" },
         ]);
     });
 });

@@ -59,6 +59,13 @@ describe("the configuration", () => {
         expect(() => definePage({ ...page, parts: site ? [site, hidden] : [], webhook })).not.toThrow();
     });
 
+    it("refuses a webhook that asks about planned work where there are no posts to plan it in", () => {
+        const webhook = { format: "text" as const, planned: true, url: secret("WEBHOOK_URL") };
+
+        expect(() => definePage({ ...page, posts: undefined, webhook })).toThrow("it has no posts to plan it in");
+        expect(() => definePage({ ...page, posts: { authors: ["octocat"], repository: "owner/status" }, webhook })).not.toThrow();
+    });
+
     it("refuses a report without a secret or in less time than a run may be late, and asks nobody for one", () => {
         const withReport = (every: number, token: object) => () =>
             definePage({ ...page, parts: [{ check: report({ every, token: token as Secret }), id: "job", name: "Job" }] });

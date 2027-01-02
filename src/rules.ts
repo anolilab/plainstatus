@@ -29,12 +29,12 @@ export interface Incident {
     startedAt: number;
 }
 
-/** Planned work that the webhook was told about, or is about to be. It is forgotten once its end was told. */
+/** Planned work that the webhook was told about, or is about to be. It is forgotten a minute after its end was told. */
 export interface Work extends Planned {
     /** When it was found to be over. Null: it runs. */
     endedAt: number | null;
-    /** "sent": the webhook was told that it runs. "wanted": nothing yet. */
-    message: "sent" | "wanted";
+    /** What the webhook was told: "sent" that it runs, "done" that it is over. */
+    message: "done" | "sent" | "wanted";
 }
 
 /** Minutes of one UTC day. A day that is missing was not checked. */
@@ -156,16 +156,22 @@ export interface PageState {
 
 export const EMPTY_STATE: PageState = { checkedAt: null, days: {}, incidents: [], parts: [], planned: [], reporting: [], suppliers: [], work: [] };
 
-export const shouldTell = ({ endedAt, message }: Incident): boolean => (message === "sent" ? endedAt !== null : message === "wanted");
+/** For an incident and for planned work. */
+export const shouldTell = ({ endedAt, message }: Pick<Incident, "endedAt" | "message">): boolean =>
+    message === "sent" ? endedAt !== null : message === "wanted";
+
+/** As it is kept once the webhook took the message about it. */
+export const afterTelling = <Entry extends Pick<Incident, "endedAt" | "message">>(entry: Entry): Entry => {
+    return { ...entry, message: entry.endedAt === null ? "sent" : "done" };
+};
 
 export const shouldPost = ({ endedAt, post }: Incident): boolean => (post.state === "open" ? endedAt !== null : post.state === "wanted");
-
-export const shouldTellWork = ({ endedAt, message }: Work): boolean => message === "wanted" || endedAt !== null;
 
 /** The work that runs now, and what the webhook was told of that is over. Work that was over before it heard of it is not worth a word. */
 const trackWork = (before: Work[], planned: Planned[], now: number): Work[] => {
     const running = planned.filter((entry) => isPlannedAt(entry, now));
-    const known = before.flatMap((work): Work[] => {
+    const open = before.filter(({ message }) => message !== "done");
+    const known = open.flatMap((work): Work[] => {
         const entry = running.find((one) => isSameWork(one, work));
 
         if (entry) {
@@ -180,7 +186,7 @@ const trackWork = (before: Work[], planned: Planned[], now: number): Work[] => {
         return [{ ...work, endedAt: work.endedAt ?? Math.min(now, work.endsAt === null ? now : Date.parse(work.endsAt)) }];
     });
     const begun = running
-        .filter((entry) => before.every((work) => !isSameWork(entry, work)))
+        .filter((entry) => open.every((work) => !isSameWork(entry, work)))
         .map((entry): Work => {
             return { ...entry, endedAt: null, message: "wanted" };
         });

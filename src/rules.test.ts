@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Reading } from "./config.ts";
 import type { Planned } from "./planned.ts";
 import type { Incident, PageState, Work } from "./rules.ts";
-import { EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
+import { afterTelling, EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 30, 12);
@@ -189,6 +189,9 @@ describe("what the webhook hears about planned work", () => {
         ["nothing new while it runs", [known(short, "sent")], [short], 5, [known(short, "sent")]],
         ["the end at the time it was given", [known(short, "sent")], [], 25, [known(short, "sent", at(20))]],
         ["the end now, when it was closed early", [known(short, "sent")], [], 10, [known(short, "sent", at(10))]],
+        ["the end now, when it was put off while it ran", [known(numbered, "sent")], [work(900, 960, { number: 7 })], 10, [known(numbered, "sent", at(10))]],
+        ["nothing more once the end went out", [known(short, "done", at(20))], [], 21, []],
+        ["that it runs again, when it comes back after its end went out", [known(short, "done", at(20))], [work(3, 40)], 22, [known(work(3, 40), "wanted")]],
         ["the end now, when none was given", [known(endless, "sent")], [], 10, [known(endless, "sent", at(10))]],
         ["that end again until it went out", [known(short, "sent", at(20))], [], 40, [known(short, "sent", at(20))]],
         ["no end, when the end was moved on before it went out", [known(short, "sent", at(20))], [work(3, 40)], 21, [known(work(3, 40), "sent")]],
@@ -203,6 +206,11 @@ describe("what the webhook hears about planned work", () => {
         ["one work, not two, when a newer build adds its number", [known(short, "sent")], [numbered], 5, [known(numbered, "sent")]],
     ] as const)("is %s", (_name, before, planned, minute, expected) => {
         expect(after([...before], [...planned], minute)).toEqual(expected);
+    });
+
+    it("is kept as told, and as over once the end was", () => {
+        expect(afterTelling(known(short, "wanted"))).toEqual(known(short, "sent"));
+        expect(afterTelling(known(short, "sent", at(20)))).toEqual(known(short, "done", at(20)));
     });
 
     it("is nothing where nobody asked for it", () => {

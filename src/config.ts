@@ -286,6 +286,7 @@ const problemsOf = ({
         ...(isTimeZone(timeZone) ? [] : [`"${timeZone}" is not a time zone`]),
         ...(posts ? problemsOfPosts(posts) : []),
         ...(webhook ? problemsOfWebhook(webhook) : []),
+        ...(!posts && webhook?.planned ? ["its webhook asks about planned work, and it has no posts to plan it in"] : []),
         ...(shownParts({ parts }).length === 0 ? ["it has no parts to show"] : []),
         ...(webhook === undefined && parts.some(({ hidden }) => hidden) ? ["it has a hidden part and no webhook, so nobody would hear about it"] : []),
         ...(new Set(suppliers.map(({ name }) => name)).size < suppliers.length ? ["two suppliers have the same name"] : []),

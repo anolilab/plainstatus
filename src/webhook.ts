@@ -5,7 +5,7 @@ import type { ResolvedPage, Webhook } from "./config.ts";
 import { shownParts } from "./config.ts";
 import { durationOf, isOver, partsOf, readableTime, titleOf } from "./incident-text.ts";
 import type { Incident, PageState, Work } from "./rules.ts";
-import { shouldTell, shouldTellWork } from "./rules.ts";
+import { afterTelling, shouldTell } from "./rules.ts";
 import { TEXTS } from "./texts.ts";
 
 const TIMEOUT_MS = 5000;
@@ -97,16 +97,12 @@ const dueOf = (page: ResolvedPage, { incidents, work }: Pick<PageState, "inciden
     const incident = incidents.find((entry) => shouldTell(entry));
 
     if (incident) {
-        const told = async (): Promise<void> => {
-            await save.incident({ ...incident, message: isOver(incident) ? "done" : "sent" });
-        };
-
-        return { message: ofIncident(page, incident), told };
+        return { message: ofIncident(page, incident), told: async (): Promise<void> => await save.incident(afterTelling(incident)) };
     }
 
-    const planned = work.find((entry) => shouldTellWork(entry));
+    const planned = work.find((entry) => shouldTell(entry));
 
-    return planned && { message: ofWork(page, planned), told: async (): Promise<void> => await save.work(planned) };
+    return planned && { message: ofWork(page, planned), told: async (): Promise<void> => await save.work(afterTelling(planned)) };
 };
 
 /**

@@ -125,10 +125,8 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
 
         await save(env.DB, page.id, minute, kept);
     };
-    const keepWork = async (told: Work): Promise<void> => {
-        const after = (work: Work): Work[] => (told.endedAt === null ? [{ ...work, message: "sent" }] : []);
-
-        kept = { ...kept, work: kept.work.flatMap((work) => (isSameWork(work, told) ? after(work) : [work])) };
+    const keepWork = async (changed: Work): Promise<void> => {
+        kept = { ...kept, work: kept.work.map((work) => (isSameWork(work, changed) ? changed : work)) };
 
         await save(env.DB, page.id, minute, kept);
     };
