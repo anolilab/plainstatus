@@ -89,6 +89,8 @@
             # DEPLOY_REPOSITORY and listens for `plainstatus-release`. Without the variable nothing happens here.
             -   "name": "Tell who deploys on a release"
                 "if": "github.ref == 'refs/heads/main' && vars.DEPLOY_REPOSITORY != ''"
+                # The release is out by now, and stays good when the other side cannot be told. It shows as a warning.
+                "continue-on-error": true
                 "env":
                     "GH_TOKEN": "${{ secrets.SEMANTIC_RELEASE_GITHUB_TOKEN }}"
                     "REPOSITORY": "${{ vars.DEPLOY_REPOSITORY }}"
