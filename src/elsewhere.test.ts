@@ -76,7 +76,9 @@ const readingOf = async (
         options,
     }: { env?: Record<string, unknown>; here?: Io["fetch"]; now?: number; options?: RequestOptions } = {},
 ): Promise<Reading | undefined> => {
-    const { site } = await readParts(
+    const {
+        readings: { site },
+    } = await readParts(
         [{ check: http(url, options), id: "site", name: "Website" }],
         env,
         { connect: async () => undefined, fetch: here, wait: async () => undefined },

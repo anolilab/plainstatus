@@ -357,7 +357,23 @@ describe("a minute", () => {
         world.ports["moved.example"] = refused;
         await minutes(6, 20);
 
-        expect(await statesAt(30)).toMatchObject({ database: "unknown" });
+        // Right after the last minute: later everything is unknown for being old.
+        expect(await statesAt(20)).toMatchObject({ database: "unknown" });
+        log.mockRestore();
+    });
+
+    it("does not call a website down when the checker reaches nothing, because a port beside it is refused", async () => {
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        world.page.parts = [
+            { check: http(SITE), id: "site", name: "Website" },
+            { check: tcp("proxied.example", 443), id: "proxied", name: "Proxied" },
+        ];
+        world.ports = { "proxied.example": "proxy request failed, cannot connect to the specified address" };
+        world.answers = {};
+        await minutes(0, 3);
+
+        expect(await statesAt(3)).toEqual({ proxied: "unknown", site: "unknown" });
         log.mockRestore();
     });
 
