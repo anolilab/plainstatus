@@ -12,3 +12,5 @@
 # A known hole in what `eslint-plugin-html` brings along. The release stops at one.
 "overrides":
     "domutils@<4.1.0": "^4.1.2"
+    # The same in `ws`, which the local Workers runtime pins.
+    "ws@<8.23.4": "^8.23.4"
