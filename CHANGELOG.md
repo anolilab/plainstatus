@@ -1,3 +1,13 @@
+## [0.5.0](https://github.com/anolilab/plainstatus/compare/v0.4.3...v0.5.0) (2027-01-02)
+
+### Features
+
+* a badge for each part ([#42](https://github.com/anolilab/plainstatus/issues/42)) ([534de3f](https://github.com/anolilab/plainstatus/commit/534de3f60532f92aeeb645077c7caf4689b35e83))
+
+### Miscellaneous Chores
+
+* raise ws past its known holes, and repair a stale test ([#45](https://github.com/anolilab/plainstatus/issues/45)) ([97341ba](https://github.com/anolilab/plainstatus/commit/97341baba9e7005b5792a806c038377995e34b1d))
+
 ## [0.4.3](https://github.com/anolilab/plainstatus/compare/v0.4.2...v0.4.3) (2026-12-30)
 
 ### Bug Fixes
