@@ -304,7 +304,10 @@ const LastCheck = ({ at }: { at: string | null | undefined }) => {
 
 /** With what repeats at the time it is now: the page can have been built long ago. */
 const atItsTime = (scene: Scene): Scene => {
-    return { ...scene, data: { ...scene.data, posts: scene.data.posts.map((post) => occurrenceAt(post, scene.now)) } };
+    const posts = scene.data.posts.map((post) => occurrenceAt(post, scene.now));
+
+    // Newest first again, as the build had them.
+    return { ...scene, data: { ...scene.data, posts: posts.toSorted((a, b) => b.startsAt.localeCompare(a.startsAt)) } };
 };
 
 export const StatusPage = ({ answer, ...built }: Scene & { answer: Answer }) => {

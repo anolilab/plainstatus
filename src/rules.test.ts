@@ -242,6 +242,19 @@ describe("planned work that repeats", () => {
         expect(occurrenceAt(work, Date.parse(time)).startsAt).toBe(startsAt);
     });
 
+    it("ends by the clock as well, in a night when the clocks change", () => {
+        // Sundays from midnight to six in Berlin.
+        const nights = weekly("2027-03-20T23:00:00.000Z", "2027-03-21T05:00:00.000Z");
+
+        expect(occurrenceAt(nights, Date.parse("2027-03-28T00:00:00Z"))).toMatchObject({ endsAt: "2027-03-28T04:00:00.000Z" });
+        expect(occurrenceAt(nights, Date.parse("2027-10-30T23:00:00Z"))).toMatchObject({ endsAt: "2027-10-31T05:00:00.000Z" });
+        // Read from the run of such a night, the others still last as long by the clock.
+        const short = weekly("2027-03-20T23:00:00.000Z", "2027-03-21T05:00:00.000Z");
+        const changed = { ...short, endsAt: "2027-03-28T04:00:00.000Z", startsAt: "2027-03-27T23:00:00.000Z" };
+
+        expect(occurrenceAt(changed, Date.parse("2027-04-04T00:00:00Z"))).toMatchObject({ endsAt: "2027-04-04T04:00:00.000Z" });
+    });
+
     it("has a last time it started, but none before the first", () => {
         expect(lastStartedBy(saturdays, Date.parse("2027-04-01T00:00:00Z"))?.startsAt).toBe("2027-03-27T05:00:00.000Z");
         expect(lastStartedBy(saturdays, Date.parse("2027-03-19T00:00:00Z"))).toBeUndefined();

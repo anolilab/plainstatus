@@ -3,6 +3,7 @@
 import { isColor } from "./colors.ts";
 import type { Language } from "./texts.ts";
 import { TEXTS } from "./texts.ts";
+import { isTimeZone } from "./zone.ts";
 
 /** What one minute's check found. */
 export type Reading = "down" | "slow" | "works";
@@ -217,16 +218,6 @@ const problemsOfCheck = (check: Check): string[] => {
         ...(check.kind === "http" && !isWebAddress(check.url) ? [`"${check.url}" is not a web address`] : []),
         ...written.map(([header]) => `the value of the header "${header}" looks like a secret. Write secret("NAME") and store it as a Worker secret`),
     ];
-};
-
-const isTimeZone = (value: string): boolean => {
-    try {
-        new Intl.DateTimeFormat("en", { timeZone: value }).format();
-
-        return true;
-    } catch {
-        return false;
-    }
 };
 
 const problemsOfWebhook = ({ format, url }: Webhook): string[] => [

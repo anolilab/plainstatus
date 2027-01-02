@@ -1,5 +1,5 @@
 import { DAY } from "./limits.ts";
-import { fromWall, toWall } from "./zone.ts";
+import { fromWall, isTimeZone, toWall } from "./zone.ts";
 
 /** Work that comes round again at the same time of day. */
 export interface Repeats {
@@ -29,8 +29,11 @@ export interface Planned {
 
 type Times = Pick<Planned, "endsAt" | "repeats" | "startsAt">;
 
-/** When it starts the time after the first `count`. */
-const startOf = ({ every, from, zone }: Repeats, count: number): number => {
+/** How long it lasts by the clock, which every run keeps, also in a night when the clocks change. */
+const lengthOf = ({ zone }: Repeats, startsAt: string, endsAt: string): number => toWall(Date.parse(endsAt), zone) - toWall(Date.parse(startsAt), zone);
+
+/** The times of the run after the first `count`. */
+const timesOf = ({ every, from, zone }: Repeats, lasts: number, count: number): { endsAt: string; startsAt: string } => {
     const wall = new Date(toWall(Date.parse(from), zone));
 
     if (every === "month") {
@@ -39,26 +42,20 @@ const startOf = ({ every, from, zone }: Repeats, count: number): number => {
         wall.setUTCDate(wall.getUTCDate() + count * (every === "week" ? 7 : 1));
     }
 
-    return fromWall(wall.getTime(), zone);
+    return { endsAt: new Date(fromWall(wall.getTime() + lasts, zone)).toISOString(), startsAt: new Date(fromWall(wall.getTime(), zone)).toISOString() };
 };
 
-/** Which time runs at `time`, or comes next. The first is 0. */
+/** Which run is on at `time`, or comes next. The first is 0. */
 const countAt = (repeats: Repeats, lasts: number, time: number): number => {
     // Never past the right one: no month is longer than 31 days.
     const longest = repeats.every === "month" ? 31 * DAY : APART[repeats.every];
     let count = Math.max(0, Math.floor((time - Date.parse(repeats.from)) / longest) - 1);
 
-    while (startOf(repeats, count) + lasts <= time) {
+    while (Date.parse(timesOf(repeats, lasts, count).endsAt) <= time) {
         count += 1;
     }
 
     return count;
-};
-
-const timesOf = (repeats: Repeats, lasts: number, count: number): { endsAt: string; startsAt: string } => {
-    const start = startOf(repeats, count);
-
-    return { endsAt: new Date(start + lasts).toISOString(), startsAt: new Date(start).toISOString() };
 };
 
 /** Work that repeats, as it is at `time`: with the times of the run that is on then, or of the next one. Other work stays as it is. */
@@ -69,7 +66,7 @@ export const occurrenceAt = <Work extends Times>(work: Work, time: number): Work
         return work;
     }
 
-    const lasts = Date.parse(endsAt) - Date.parse(startsAt);
+    const lasts = lengthOf(repeats, startsAt, endsAt);
 
     return { ...work, ...timesOf(repeats, lasts, countAt(repeats, lasts, time)) };
 };
@@ -79,9 +76,9 @@ export const lastStartedBy = (
     { endsAt, repeats, startsAt }: { endsAt: string; repeats: Repeats; startsAt: string },
     time: number,
 ): { endsAt: string; startsAt: string } | undefined => {
-    const lasts = Date.parse(endsAt) - Date.parse(startsAt);
+    const lasts = lengthOf(repeats, startsAt, endsAt);
     const next = countAt(repeats, lasts, time);
-    const count = startOf(repeats, next) <= time ? next : next - 1;
+    const count = Date.parse(timesOf(repeats, lasts, next).startsAt) <= time ? next : next - 1;
 
     return count < 0 ? undefined : timesOf(repeats, lasts, count);
 };
@@ -95,22 +92,18 @@ export const isSameWork = (one: Planned, other: Planned): boolean =>
 export const isPlannedAt = ({ endsAt, startsAt }: Pick<Planned, "endsAt" | "startsAt">, now: number): boolean =>
     Date.parse(startsAt) <= now && (endsAt === null || now < Date.parse(endsAt));
 
-/** The planned work a part is in now. */
+/** The list with what repeats at its run of now. Done once for a whole page, as each takes a few looks at the clocks. */
+export const currentOf = (planned: Planned[], now: number): Planned[] => planned.map((entry) => occurrenceAt(entry, now));
+
+/** The planned work a part is in now, of a list that `currentOf` gave. */
 export const plannedFor = (planned: Planned[], part: string, now: number): Planned | undefined =>
-    planned.map((entry) => occurrenceAt(entry, now)).find((entry) => isPlannedAt(entry, now) && (entry.parts.length === 0 || entry.parts.includes(part)));
+    planned.find((entry) => isPlannedAt(entry, now) && (entry.parts.length === 0 || entry.parts.includes(part)));
 
 const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 /** A zone nobody knows would stop every minute where its clocks are asked for. */
-const isRepeats = ({ every, from, zone }: Partial<Repeats>): boolean => {
-    try {
-        new Intl.DateTimeFormat("en", { timeZone: zone }).format();
-    } catch {
-        return false;
-    }
-
-    return every !== undefined && Object.hasOwn(APART, every) && isTime(from) && zone !== undefined;
-};
+const isRepeats = ({ every, from, zone }: Partial<Repeats>): boolean =>
+    every !== undefined && Object.hasOwn(APART, every) && isTime(from) && zone !== undefined && isTimeZone(zone);
 
 /** Reads `planned.json`. Anything else than a list of planned work is refused, so the last known one stays. */
 export const readPlanned = (body: unknown): Planned[] => {

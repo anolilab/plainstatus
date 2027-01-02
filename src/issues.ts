@@ -8,6 +8,7 @@ import type { Post, Update } from "./page.ts";
 import { isCalledOff } from "./page.ts";
 import type { Planned, Repeats } from "./planned.ts";
 import { APART, lastStartedBy } from "./planned.ts";
+import type { Texts } from "./texts.ts";
 import { TEXTS } from "./texts.ts";
 import { fromWall, toWall } from "./zone.ts";
 
@@ -84,17 +85,17 @@ const sectionsOf = (body: string): { rest: string; sections: Sections } => {
 
 const WEIGHTS = ["note", "outage", "problem"] as const;
 
-/** One of the three words, in any language. Undefined: something else stands there. */
-const weightOf = (text: string): (typeof WEIGHTS)[number] | undefined =>
-    WEIGHTS.find((weight) => Object.values(TEXTS).some((texts) => texts[`weight_${weight}`]().toLowerCase() === text.toLowerCase()));
-
 const EVERY = ["day", "month", "never", "week"] as const;
 
-/** One of the words, in any language. A form that nobody touched says "never". Undefined: something else stands there. */
+/** One of the words a dropdown offers, in any language. Undefined: something else stands there. */
+const wordOf = <Word extends string>(words: ReadonlyArray<Word>, nameOfWord: (texts: Texts, word: Word) => string, text: string): Word | undefined =>
+    words.find((word) => Object.values(TEXTS).some((texts) => nameOfWord(texts, word).toLowerCase() === text.toLowerCase()));
+
+const weightOf = (text: string): (typeof WEIGHTS)[number] | undefined => wordOf(WEIGHTS, (texts, weight) => texts[`weight_${weight}`](), text);
+
+/** A form that nobody touched says "never". */
 const repeatsOf = (text: string): (typeof EVERY)[number] | undefined =>
-    text === "" || text.toLowerCase() === "none"
-        ? "never"
-        : EVERY.find((every) => Object.values(TEXTS).some((texts) => texts[`repeats_${every}`]().toLowerCase() === text.toLowerCase()));
+    text === "" || text.toLowerCase() === "none" ? "never" : wordOf(EVERY, (texts, every) => texts[`repeats_${every}`](), text);
 
 interface Named {
     ids: string[];
