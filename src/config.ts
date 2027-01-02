@@ -61,6 +61,8 @@ export interface Webhook {
     format: (typeof WEBHOOK_FORMATS)[number];
     /** Also one when planned work starts and one when it is over. Default: false. */
     planned?: boolean;
+    /** Also one when a part stays slow for ten minutes and one when it is fast again. Default: false. */
+    slow?: boolean;
     /** The address is a secret: whoever knows it can write there. */
     url: Secret;
 }

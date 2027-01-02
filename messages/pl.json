@@ -40,6 +40,8 @@
     "message_over": "{name} znowu działa od {since}. Czas trwania: {duration}. Problem: {title}.",
     "message_planned": "{name}: trwają planowane prace: {title}.",
     "message_planned_over": "{name}: planowane prace zakończone: {title}.",
+    "message_slow": "{name}: wolne działanie od {since}: {parts}.",
+    "message_slow_over": "{name}: od {since} już bez opóźnień: {parts}.",
     "no_problem": "Brak problemów",
     "no_problem_for": "Brak problemów w ciągu {days, plural, one {ostatniego dnia} other {ostatnich # dni}}.",
     "no_problem_found": "Nasze testy nie wykrywają teraz żadnego problemu.",
