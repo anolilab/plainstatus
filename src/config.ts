@@ -28,6 +28,7 @@ export type Check =
     | { kind: "custom"; run: (env: Record<string, unknown>, signal: AbortSignal) => Promise<Reading> }
     | { every: number; kind: "report"; token: Secret }
     | { kind: "http"; options: RequestOptions; url: string }
+    | { host: string; kind: "tcp"; port: number }
     | { binding: string; kind: "worker"; options: RequestOptions; path: string };
 
 export interface PartConfig {
@@ -155,6 +156,14 @@ export const http = (url: string, options: RequestOptions = {}): Check => {
     return { kind: "http", options, url };
 };
 
+/**
+ * Whether a port takes a connection, for what speaks no HTTP: a database, a mail server. Cloudflare lets no Worker connect to port 25, to private
+ * addresses or to its own, which includes any site behind its proxy.
+ */
+export const tcp = (host: string, port: number): Check => {
+    return { host, kind: "tcp", port };
+};
+
 /** A Worker without a public address, over a service binding. */
 export const worker = (binding: string, path: string, options: RequestOptions = {}): Check => {
     return { binding, kind: "worker", options, path };
@@ -186,6 +195,8 @@ export const secret = (name: string): Secret => {
 
 const ID = /^[a-z][a-z0-9-]*$/u;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
+/** A name or an IPv4 address, or an IPv6 address in brackets. */
+const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])$/iu;
 const SENSITIVE_HEADER = /authorization|cookie|key|secret|token/iu;
 
 /** `/logo.svg`, `C:\\logo.svg` or `brand/../../logo.svg`. */
@@ -198,6 +209,12 @@ const isWebAddress = (value: string): boolean => URL.canParse(value) && ["http:"
 
 const isSecret = (value: unknown): value is Secret => typeof (value as Partial<Secret> | undefined)?.secret === "string";
 
+const problemsOfPort = ({ host, port }: Extract<Check, { kind: "tcp" }>): string[] => [
+    ...(HOST.test(host) ? [] : [`"${host}" is not a host name. Write it without a scheme, and the port beside it`]),
+    ...(Number.isSafeInteger(port) && port >= 1 && port <= 65_535 ? [] : [`${String(port)} is not a port`]),
+    ...(port === 25 ? ["Cloudflare lets no Worker connect to port 25"] : []),
+];
+
 const problemsOfCheck = (check: Check): string[] => {
     if (check.kind === "custom") {
         return [];
@@ -209,6 +226,10 @@ const problemsOfCheck = (check: Check): string[] => {
             ...(check.every >= 2 ? [] : ["every is in minutes, and at least 2"]),
             ...(isSecret(check.token) ? [] : ['the token is a secret. Write secret("NAME") and store it as a Worker secret']),
         ];
+    }
+
+    if (check.kind === "tcp") {
+        return problemsOfPort(check);
     }
 
     const written = Object.entries(check.options.headers ?? {}).filter(([header, value]) => typeof value === "string" && SENSITIVE_HEADER.test(header));

@@ -97,7 +97,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
             page.parts.filter((part) => !isReporting(part)),
             env,
             io,
-            { ...limits, now },
+            { ...limits, answered: new Set(before.parts.filter(({ state }) => state !== "unknown").map(({ id }) => id)), now },
         ),
         loadReports(env, page.id, reporting, { known: before.reporting, now }),
         askSuppliers(page, before, io.fetch, limits.limit),
@@ -149,7 +149,32 @@ export const readStatus = async (page: PageConfig, db: D1Database, now: number):
     return { ...status, suppliers: publicSuppliers(page, state.suppliers, status.parts) };
 };
 
+/** For what nothing waits for, and whose failure says nothing new. */
+const letGo = async (promise: Promise<unknown>): Promise<void> => {
+    await Promise.allSettled([promise]);
+};
+
 const io: Io = {
+    connect: async (host, port, signal) => {
+        // Only the Workers runtime has it, and Node loads this file as well.
+        const { connect } = await import("cloudflare:sockets");
+        const socket = connect({ hostname: host, port });
+
+        // It fails with the same as `opened`.
+        letGo(socket.closed);
+
+        try {
+            await Promise.race([
+                socket.opened,
+                new Promise<never>((_resolve, reject) => {
+                    signal.addEventListener("abort", () => reject(new Error("timeout")));
+                }),
+            ]);
+        } finally {
+            // One that never stood may take its time.
+            letGo(socket.close());
+        }
+    },
     fetch: async (url, init) => await fetch(url, init),
     wait: async (ms) => {
         await new Promise((resolve) => {

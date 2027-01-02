@@ -79,7 +79,7 @@ const readingOf = async (
     const { site } = await readParts(
         [{ check: http(url, options), id: "site", name: "Website" }],
         env,
-        { fetch: here, wait: async () => undefined },
+        { connect: async () => undefined, fetch: here, wait: async () => undefined },
         { limit: createLimit(), now, timeout: 1000 },
     );
 

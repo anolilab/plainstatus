@@ -85,7 +85,7 @@ No response-time charts and no uptime percentages. If you need these, other proj
 `status.config.ts` holds everything. `npm run deploy` takes a change to the checker.
 
 ```ts
-import { custom, definePage, http, secret, worker } from "@anolilab/plainstatus";
+import { custom, definePage, http, secret, tcp, worker } from "@anolilab/plainstatus";
 
 export default definePage({
     checker: "https://example-status.you.workers.dev", // where worker.ts runs
@@ -96,6 +96,8 @@ export default definePage({
         { check: http("https://example.com", { includes: "Welcome" }), id: "site", name: "Website", problem: "The website does not open" },
         { check: http("https://api.example.com/health", { headers: { authorization: secret("HEALTH_TOKEN") } }), id: "api", name: "API" },
         { about: "Pictures, PDF and tables.", check: worker("FILES", "/health"), group: "Files", id: "files", name: "Reading files" },
+        // For what speaks no HTTP: does the port take a connection?
+        { check: tcp("db.example.com", 5432), id: "database", name: "Database" },
         // Search still works without its index, only worse: so it is "slow", not "down".
         { check: custom<{ INDEX: Vectorize }>(async (env) => ((await env.INDEX.describe()) ? "works" : "down")), failsAs: "slow", id: "search", name: "Search" },
     ],
@@ -105,7 +107,9 @@ export default definePage({
 });
 ```
 
-A check wants a 200 (`accept` for others) and follows no redirect: write the address it leads to. The configuration never leaves the Worker, and names secrets instead of holding them.
+For `tcp`, Cloudflare does not say why a connection was refused: a closed port reads like an address it forbids (port 25, private ones, its own, which includes any site behind its proxy). So a refusal counts as down only for a part that has answered before, and until then it is unknown.
+
+An `http` check wants a 200 (`accept` for others) and follows no redirect: write the address it leads to. The configuration never leaves the Worker, and names secrets instead of holding them.
 
 ### A part that reports itself
 

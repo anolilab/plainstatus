@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PageConfig, Secret } from "./config.ts";
-import { definePage, http, report, resolvePage, secret } from "./config.ts";
+import { definePage, http, report, resolvePage, secret, tcp } from "./config.ts";
 import { createChecker } from "./worker.ts";
 
 const page: PageConfig = {
@@ -64,6 +64,17 @@ describe("the configuration", () => {
 
         expect(() => definePage({ ...page, posts: undefined, webhook })).toThrow("it has no posts to plan it in");
         expect(() => definePage({ ...page, posts: { authors: ["octocat"], repository: "owner/status" }, webhook })).not.toThrow();
+    });
+
+    it("refuses a port that cannot be asked", () => {
+        const withPort = (host: string, port: number) => () => definePage({ ...page, parts: [{ check: tcp(host, port), id: "db", name: "Database" }] });
+
+        expect(withPort("db.example.com", 5432)).not.toThrow();
+        expect(withPort("[2001:db8::1]", 5432)).not.toThrow();
+        expect(withPort("tcp://db.example.com", 5432)).toThrow('"tcp://db.example.com" is not a host name');
+        expect(withPort("db.example.com:5432", 5432)).toThrow("is not a host name");
+        expect(withPort("db.example.com", 70_000)).toThrow("70000 is not a port");
+        expect(withPort("mail.example.com", 25)).toThrow("port 25");
     });
 
     it("refuses a report without a secret or in less time than a run may be late, and asks nobody for one", () => {
