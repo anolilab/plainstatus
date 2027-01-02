@@ -1,3 +1,9 @@
+## [0.6.0](https://github.com/anolilab/plainstatus/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+### Features
+
+* webhook messages when planned work starts and ends ([#43](https://github.com/anolilab/plainstatus/issues/43)) ([c0e301d](https://github.com/anolilab/plainstatus/commit/c0e301d551ad3880c79afb61f1c88a093f639f2d))
+
 ## [0.5.0](https://github.com/anolilab/plainstatus/compare/v0.4.3...v0.5.0) (2027-01-02)
 
 ### Features
