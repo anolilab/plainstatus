@@ -66,6 +66,13 @@ describe("the configuration", () => {
         expect(() => definePage({ ...page, posts: { authors: ["octocat"], repository: "owner/status" }, webhook })).not.toThrow();
     });
 
+    it("refuses a link of a part that is no web address", () => {
+        const withLink = (link: string) => () => definePage({ ...page, parts: [{ check: http("https://example.com"), id: "site", link, name: "Website" }] });
+
+        expect(withLink("ftp://example.com")).toThrow('part "site": the link "ftp://example.com" is not a web address');
+        expect(withLink("https://example.com/docs")).not.toThrow();
+    });
+
     it("refuses a report without a secret or in less time than a run may be late, and asks nobody for one", () => {
         const withReport = (every: number, token: object) => () =>
             definePage({ ...page, parts: [{ check: report({ every, token: token as Secret }), id: "job", name: "Job" }] });

@@ -44,7 +44,7 @@ const LOGO = {
     files: {},
 };
 
-type Parts = [id: string, name: string, more?: { about?: string; group?: string }][];
+type Parts = [id: string, name: string, more?: { about?: string; group?: string; link?: string }][];
 
 const PARTS: Parts = [
     ["site", "Website and apps"],
@@ -57,7 +57,7 @@ const PARTS: Parts = [
 
 /** A larger product, with groups. */
 const MANY: Parts = [
-    ["site", "Website", { about: "The start page, prices and the help pages." }],
+    ["site", "Website", { about: "The start page, prices and the help pages.", link: "https://example.com" }],
     ["chats", "Sign-in and account", { about: "Signing in, two steps, passwords and invitations." }],
     ["upload", "Upload", { group: "Files" }],
     ["documents", "Preview", { about: "Pictures, PDF and tables, without a download.", group: "Files" }],

@@ -417,6 +417,14 @@ describe("the page", () => {
             await context.close();
         });
 
+        it("leads from the name of a part to where it says", async () => {
+            const { context, page } = await openPage();
+
+            expect(await page.getByRole("link", { exact: true, name: "Website" }).getAttribute("href")).toBe("https://example.com");
+            expect(await page.getByRole("link", { exact: true, name: "Payments and invoices" }).count()).toBe(0);
+            await context.close();
+        });
+
         it("says how the checks work", async () => {
             const { context, page } = await openPage();
 
