@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Reading } from "./config.ts";
 import type { Planned } from "./planned.ts";
-import type { Incident, PageState } from "./rules.ts";
+import type { Incident, PageState, Work } from "./rules.ts";
 import { EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
 
 const MINUTE = 60_000;
@@ -158,6 +158,55 @@ describe("planned work", () => {
             ["site", "unknown"],
         ]);
         expect(statesOf(play({ site: "www" }, true, work(10, 20)).at(-1), 3)).toEqual(["works"]);
+    });
+});
+
+describe("what the webhook hears about planned work", () => {
+    const iso = (minute: number): string => new Date(at(minute)).toISOString();
+    const work = (from: number, to: number | null, more: Partial<Planned> = {}): Planned => {
+        return { endsAt: to === null ? null : iso(to), parts: ["site"], startsAt: iso(from), ...more };
+    };
+    const known = (entry: Planned, message: Work["message"], endedAt: number | null = null): Work => {
+        return { ...entry, endedAt, message };
+    };
+    const after = (before: Work[], planned: Planned[], minute: number, canTellWork = true): Work[] =>
+        nextState({ ...EMPTY_STATE, work: before }, [{ id: "site" }], {
+            canPost: false,
+            canTell: true,
+            canTellWork,
+            now: at(minute),
+            planned,
+            readings: {},
+        }).work;
+    const short = work(3, 20);
+    const endless = work(3, null);
+    const numbered = work(3, 20, { number: 7 });
+
+    it.each([
+        ["nothing before it starts", [], [short], 2, []],
+        ["that it runs, once it does", [], [short], 3, [known(short, "wanted")]],
+        ["of work that already ran when it began to ask", [], [endless], 500, [known(endless, "wanted")]],
+        ["nothing new while it runs", [known(short, "sent")], [short], 5, [known(short, "sent")]],
+        ["the end at the time it was given", [known(short, "sent")], [], 25, [known(short, "sent", at(20))]],
+        ["the end now, when it was closed early", [known(short, "sent")], [], 10, [known(short, "sent", at(10))]],
+        ["the end now, when none was given", [known(endless, "sent")], [], 10, [known(endless, "sent", at(10))]],
+        ["that end again until it went out", [known(short, "sent", at(20))], [], 40, [known(short, "sent", at(20))]],
+        ["no end, when the end was moved on before it went out", [known(short, "sent", at(20))], [work(3, 40)], 21, [known(work(3, 40), "sent")]],
+        ["nothing of work that was over before its start went out", [known(short, "wanted")], [], 25, []],
+        [
+            "one work, not two, when its start is corrected",
+            [known(numbered, "sent")],
+            [work(4, 20, { number: 7 })],
+            5,
+            [known(work(4, 20, { number: 7 }), "sent")],
+        ],
+        ["one work, not two, when a newer build adds its number", [known(short, "sent")], [numbered], 5, [known(numbered, "sent")]],
+    ] as const)("is %s", (_name, before, planned, minute, expected) => {
+        expect(after([...before], [...planned], minute)).toEqual(expected);
+    });
+
+    it("is nothing where nobody asked for it", () => {
+        expect(after([known(short, "sent")], [short], 5, false)).toEqual([]);
     });
 });
 

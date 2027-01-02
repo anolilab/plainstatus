@@ -38,6 +38,8 @@
     "message_down": "{name}: {title}. Sinds {since}.",
     "message_gone": "{name}: wat eruit lag, wordt sinds {since} niet meer gecontroleerd.",
     "message_over": "{name} werkt weer sinds {since}. Duur: {duration}. Het was: {title}.",
+    "message_planned": "{name}: gepland werk is bezig: {title}.",
+    "message_planned_over": "{name}: het geplande werk is klaar: {title}.",
     "no_problem": "Geen probleem",
     "no_problem_for": "Geen probleem {days, plural, one {op de laatste dag} other {in de laatste # dagen}}.",
     "no_problem_found": "Onze controles vinden nu geen probleem.",

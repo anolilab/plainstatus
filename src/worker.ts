@@ -7,10 +7,10 @@ import { resolvePage, shownParts } from "./config.ts";
 import { minuteOf, runElsewhere } from "./elsewhere.ts";
 import { MINUTE } from "./limits.ts";
 import type { Planned } from "./planned.ts";
-import { readPlanned } from "./planned.ts";
+import { isSameWork, readPlanned } from "./planned.ts";
 import { appOf, updatePosts } from "./posts.ts";
 import { canReport, isReporting, loadReports, readReports, takeReport } from "./reports.ts";
-import type { Incident, PageState, PublicStatus } from "./rules.ts";
+import type { Incident, PageState, PublicStatus, Work } from "./rules.ts";
 import { EMPTY_STATE, isSameIncident, nextState, publicStatus } from "./rules.ts";
 import { askSuppliers, publicSuppliers } from "./suppliers.ts";
 import { withTables } from "./table.ts";
@@ -105,6 +105,7 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
     const state = nextState(before, page.parts, {
         canPost: app !== undefined,
         canTell: page.webhook !== undefined,
+        canTellWork: page.webhook?.planned === true,
         isWaiting: reporting.some((part) => !part.hidden && canReport(part, env)),
         now,
         planned,
@@ -117,15 +118,23 @@ export const tick = async (page: ResolvedPage, env: CheckerEnv, now: number, io:
         return;
     }
 
-    let { incidents } = state;
+    // Each save writes the whole row, so it must hold what the ones before it changed.
+    let kept = state;
     const keep = async (changed: Incident): Promise<void> => {
-        incidents = incidents.map((incident) => (isSameIncident(incident, changed) ? changed : incident));
+        kept = { ...kept, incidents: kept.incidents.map((incident) => (isSameIncident(incident, changed) ? changed : incident)) };
 
-        await save(env.DB, page.id, minute, { ...state, incidents });
+        await save(env.DB, page.id, minute, kept);
     };
-    const message = await Promise.allSettled([sendMessage(page, env, incidents, io.fetch, keep)]);
+    const keepWork = async (told: Work): Promise<void> => {
+        const after = (work: Work): Work[] => (told.endedAt === null ? [{ ...work, message: "sent" }] : []);
+
+        kept = { ...kept, work: kept.work.flatMap((work) => (isSameWork(work, told) ? after(work) : [work])) };
+
+        await save(env.DB, page.id, minute, kept);
+    };
+    const message = await Promise.allSettled([sendMessage(page, env, state, io.fetch, { incident: keep, work: keepWork })]);
     // After it, as both write the same row. A chat that does not answer must not keep the post back.
-    const post = await Promise.allSettled([app && updatePosts(app, page, incidents, io.fetch, keep)]);
+    const post = await Promise.allSettled([app && updatePosts(app, page, kept.incidents, io.fetch, keep)]);
     const reasons = reasonsOf([...message, ...post]);
 
     if (reasons) {

@@ -38,6 +38,8 @@
     "message_down": "{name}: {title}. Since {since}.",
     "message_gone": "{name}: what was down is no longer checked, since {since}.",
     "message_over": "{name} works again since {since}, after {duration}. It was: {title}.",
+    "message_planned": "{name}: planned work is running: {title}.",
+    "message_planned_over": "{name}: planned work is over: {title}.",
     "no_problem": "No problem",
     "no_problem_for": "No problem in {days, plural, one {the last day} other {the last # days}}.",
     "no_problem_found": "Our checks find no problem right now.",

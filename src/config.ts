@@ -59,6 +59,8 @@ export const WEBHOOK_FORMATS = ["discord", "json", "slack", "text"] as const;
 export interface Webhook {
     /** What the other side reads. "text" is the bare message, "json" has every detail. */
     format: (typeof WEBHOOK_FORMATS)[number];
+    /** Also one when planned work starts and one when it is over. Default: false. */
+    planned?: boolean;
     /** The address is a secret: whoever knows it can write there. */
     url: Secret;
 }

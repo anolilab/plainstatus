@@ -1,16 +1,17 @@
-/** Tells the owner, in a chat or anywhere else, that something went down and that it is over. */
+/** Tells the owner, in a chat or anywhere else, that something went down and that it is over. And, if asked, about planned work. */
 import type { Io } from "./checks.ts";
 import { USER_AGENT } from "./checks.ts";
 import type { ResolvedPage, Webhook } from "./config.ts";
+import { shownParts } from "./config.ts";
 import { durationOf, isOver, partsOf, readableTime, titleOf } from "./incident-text.ts";
-import type { Incident } from "./rules.ts";
-import { shouldTell } from "./rules.ts";
+import type { Incident, PageState, Work } from "./rules.ts";
+import { shouldTell, shouldTellWork } from "./rules.ts";
 import { TEXTS } from "./texts.ts";
 
 const TIMEOUT_MS = 5000;
 const JSON_TYPE = "application/json";
 
-const messageOf = (page: ResolvedPage, incident: Incident): string => {
+const wordsOfIncident = (page: ResolvedPage, incident: Incident): string => {
     const texts = TEXTS[page.language];
     const { name } = page;
 
@@ -25,24 +26,55 @@ const messageOf = (page: ResolvedPage, incident: Incident): string => {
         : texts.message_over({ duration: durationOf(page, incident), name, since, title: titleOf(page, incident) });
 };
 
-const FORMATS: Record<Webhook["format"], { body: (text: string, page: ResolvedPage, incident: Incident) => string; type: string }> = {
+/** What one message says: its words, and what `json` says besides. */
+interface Message {
+    endedAt: string | null;
+    /** Ids. */
+    parts: string[];
+    startedAt: string;
+    state: "down" | "planned-over" | "planned" | "works";
+    text: string;
+}
+
+const isoOf = (time: number): string => new Date(time).toISOString();
+
+const ofIncident = (page: ResolvedPage, incident: Incident): Message => {
+    const { endedAt, parts, startedAt } = incident;
+
+    return {
+        endedAt: endedAt === null ? null : isoOf(endedAt),
+        parts,
+        startedAt: isoOf(startedAt),
+        state: endedAt === null ? "down" : "works",
+        text: wordsOfIncident(page, incident),
+    };
+};
+
+/** Never "works" at its end: nobody has checked yet. */
+const ofWork = (page: ResolvedPage, work: Work): Message => {
+    const texts = TEXTS[page.language];
+    const parts = shownParts(page).filter(({ id }) => work.parts.length === 0 || work.parts.includes(id));
+    const words = { name: page.name, title: work.title ?? (parts.map((part) => part.name).join(", ") || page.name) };
+    const until = (): string => (work.endsAt === null ? texts.end_unknown() : texts.until({ time: readableTime(page, Date.parse(work.endsAt)) }));
+
+    return {
+        endedAt: work.endedAt === null ? null : isoOf(work.endedAt),
+        parts: parts.map(({ id }) => id),
+        startedAt: isoOf(Date.parse(work.startsAt)),
+        state: work.endedAt === null ? "planned" : "planned-over",
+        text: work.endedAt === null ? `${texts.message_planned(words)} ${until()}` : texts.message_planned_over(words),
+    };
+};
+
+const FORMATS: Record<Webhook["format"], { body: (message: Message, page: ResolvedPage) => string; type: string }> = {
     // A name in the configuration must not call everyone.
-    discord: { body: (text) => JSON.stringify({ allowed_mentions: { parse: [] }, content: text }), type: JSON_TYPE },
+    discord: { body: ({ text }) => JSON.stringify({ allowed_mentions: { parse: [] }, content: text }), type: JSON_TYPE },
     json: {
-        body: (text, page, { endedAt, parts, startedAt }) =>
-            JSON.stringify({
-                endedAt: endedAt === null ? null : new Date(endedAt).toISOString(),
-                page: page.id,
-                parts,
-                startedAt: new Date(startedAt).toISOString(),
-                state: endedAt === null ? "down" : "works",
-                text,
-                url: page.url,
-            }),
+        body: ({ endedAt, parts, startedAt, state, text }, page) => JSON.stringify({ endedAt, page: page.id, parts, startedAt, state, text, url: page.url }),
         type: JSON_TYPE,
     },
-    slack: { body: (text) => JSON.stringify({ text }), type: JSON_TYPE },
-    text: { body: (text) => text, type: "text/plain; charset=utf-8" },
+    slack: { body: ({ text }) => JSON.stringify({ text }), type: JSON_TYPE },
+    text: { body: ({ text }) => text, type: "text/plain; charset=utf-8" },
 };
 
 /** The errors of `fetch` can hold the whole address, and the log is no place for a secret. */
@@ -54,20 +86,43 @@ const post = async (send: Io["fetch"], address: string, init: RequestInit): Prom
     }
 };
 
+/** Where to remember that a message went out. */
+interface Save {
+    incident: (incident: Incident) => Promise<void>;
+    work: (work: Work) => Promise<void>;
+}
+
+/** The one thing to tell now. An incident goes before planned work. */
+const dueOf = (page: ResolvedPage, { incidents, work }: Pick<PageState, "incidents" | "work">, save: Save) => {
+    const incident = incidents.find((entry) => shouldTell(entry));
+
+    if (incident) {
+        const told = async (): Promise<void> => {
+            await save.incident({ ...incident, message: isOver(incident) ? "done" : "sent" });
+        };
+
+        return { message: ofIncident(page, incident), told };
+    }
+
+    const planned = work.find((entry) => shouldTellWork(entry));
+
+    return planned && { message: ofWork(page, planned), told: async (): Promise<void> => await save.work(planned) };
+};
+
 /**
- * One message a run, for the oldest incident that needs one. When it was over before the first could be sent, there is only the second. An answer
- * that gets lost can mean the same message twice: better than none.
+ * One message a run, for the oldest incident or planned work that needs one. What was over before the first could be sent has only the second, and
+ * planned work none. An answer that gets lost can mean the same message twice: better than none.
  */
 export const sendMessage = async (
     page: ResolvedPage,
     env: Record<string, unknown>,
-    incidents: Incident[],
+    state: Pick<PageState, "incidents" | "work">,
     send: Io["fetch"],
-    save: (incident: Incident) => Promise<void>,
+    save: Save,
 ): Promise<void> => {
-    const incident = incidents.find((entry) => shouldTell(entry));
+    const due = page.webhook && dueOf(page, state, save);
 
-    if (!incident || !page.webhook) {
+    if (!due || !page.webhook) {
         return;
     }
 
@@ -79,7 +134,7 @@ export const sendMessage = async (
     }
 
     const response = await post(send, address, {
-        body: body(`${messageOf(page, incident)} ${page.url}`, page, incident),
+        body: body({ ...due.message, text: `${due.message.text} ${page.url}` }, page),
         headers: { "content-type": type, "user-agent": USER_AGENT },
         method: "POST",
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -91,5 +146,5 @@ export const sendMessage = async (
         throw new Error(`The webhook answered ${String(response.status)}`);
     }
 
-    await save({ ...incident, message: isOver(incident) ? "done" : "sent" });
+    await due.told();
 };
