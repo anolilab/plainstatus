@@ -754,6 +754,48 @@ describe("the Worker", () => {
         vi.useRealTimers();
     });
 
+    it("has a badge for each part on the page, with its name", async () => {
+        const badge = async (path: string, env?: CheckerEnv): Promise<string> => await (await ask(path, env)).text();
+
+        world.env["DOCUMENTS"] = service(down);
+        await minutes(0, 3);
+        vi.useFakeTimers({ now: START + 3 * MINUTE, toFake: ["Date"] });
+
+        expect(await badge("/example/documents.svg")).toContain("<title>Reading documents: Down</title>");
+        expect(await badge("/example/site.svg")).toContain("<title>Website: Works</title>");
+        expect((await ask("/example/site.json")).status).toBe(404);
+        expect((await ask("/other/site.svg")).status).toBe(404);
+
+        const log = vi.spyOn(console, "error").mockReturnValue();
+
+        expect(await badge("/example/site.svg", { ...world.env, DB: {} as D1Database })).toContain("<title>Website: Unknown</title>");
+        log.mockRestore();
+        vi.useRealTimers();
+    });
+
+    it("answers for a hidden part as for one that is not there", async () => {
+        world.page = {
+            ...world.page,
+            parts: world.page.parts.map((part) => (part.id === "documents" ? { ...part, hidden: true } : part)),
+            webhook: { format: "text", url: secret("WEBHOOK_URL") },
+        };
+        const answerTo = async (path: string, env: CheckerEnv): Promise<unknown> => {
+            const response = await ask(path, env);
+
+            return { body: await response.text(), headers: [...response.headers], status: response.status };
+        };
+
+        await minutes(0, 3);
+
+        // Also when the database fails: no address of it is ever looked up there.
+        for (const env of [world.env, { ...world.env, DB: {} as D1Database }]) {
+            const missing = await answerTo("/example/nothing.svg", env);
+
+            expect(missing).toMatchObject({ status: 404 });
+            expect(await answerTo("/example/documents.svg", env)).toEqual(missing);
+        }
+    });
+
     describe("a part that reports itself", () => {
         const say = async (path: string, { body, token = "job-token" }: { body?: string; token?: string } = {}): Promise<number> => {
             const { fetch } = createChecker([world.page]);

@@ -2,7 +2,7 @@
 import { badgeOf } from "./badge.ts";
 import type { Io, Limit } from "./checks.ts";
 import { createLimit, readParts, timeoutFor, tooSlowFor, USER_AGENT, within } from "./checks.ts";
-import type { PageConfig, ResolvedPage } from "./config.ts";
+import type { PageConfig, PartConfig, ResolvedPage } from "./config.ts";
 import { resolvePage, shownParts } from "./config.ts";
 import { minuteOf, runElsewhere } from "./elsewhere.ts";
 import { MINUTE } from "./limits.ts";
@@ -161,14 +161,27 @@ const jsonAnswer = (page: ResolvedPage, status: PublicStatus | undefined): Respo
     });
 
 /** Always a picture that can be seen: with an error's status a browser shows a broken one. */
-const badgeAnswer = (page: ResolvedPage, status: PublicStatus | undefined): Response =>
-    new Response(badgeOf(page, status?.state ?? "unknown"), {
+const badgeAnswer = (page: ResolvedPage, status: PublicStatus | undefined, part?: PartConfig): Response => {
+    const state = part ? status?.parts.find(({ id }) => id === part.id)?.state : status?.state;
+
+    return new Response(badgeOf(page, state ?? "unknown", part?.name), {
         headers: { "cache-control": cacheOf(status), "content-type": "image/svg+xml; charset=utf-8" },
     });
+};
+
+/** Everything that can be asked for. A hidden part has no address here, so it is answered like one that is not there. */
+const routesOf = (page: ResolvedPage): { page: ResolvedPage; part?: PartConfig; path: string }[] => [
+    { page, path: `/${page.id}.json` },
+    { page, path: `/${page.id}.svg` },
+    ...shownParts(page).map((part) => {
+        return { page, part, path: `/${page.id}/${part.id}.svg` };
+    }),
+];
 
 /** The Worker's default export. */
 export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHandler<CheckerEnv>, "fetch" | "scheduled">> => {
     const pages = configs.map((config) => resolvePage(config));
+    const routes = pages.flatMap((page) => routesOf(page));
     const parts = pages.flatMap((page) => page.parts).filter((part) => !isReporting(part));
     const suppliers = pages.flatMap((page) => page.suppliers ?? []);
     const timeout = timeoutFor(parts.length);
@@ -212,21 +225,22 @@ export const createChecker = (configs: PageConfig[]): Required<Pick<ExportedHand
                 return reported ? await takeReport(reported, part, request, env) : new Response("Not found", { status: 404 });
             }
 
-            const page = pages.find(({ id }) => pathname === `/${id}.json` || pathname === `/${id}.svg`);
+            const route = routes.find(({ path }) => path === pathname);
 
-            if (!page || request.method !== "GET") {
+            if (!route || request.method !== "GET") {
                 return new Response("Not found", { status: 404 });
             }
 
+            const { page, part } = route;
             const answer = pathname.endsWith(".svg") ? badgeAnswer : jsonAnswer;
 
             try {
-                return answer(page, await readStatus(page, env.DB, Date.now()));
+                return answer(page, await readStatus(page, env.DB, Date.now()), part);
             } catch (error) {
                 // eslint-disable-next-line no-console -- the Worker's log is where this is read.
                 console.error("The status cannot be read", error);
 
-                return answer(page, undefined);
+                return answer(page, undefined, part);
             }
         },
 
