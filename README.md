@@ -107,7 +107,7 @@ export default definePage({
 });
 ```
 
-For `tcp`, Cloudflare does not say why a connection was refused: a closed port reads like an address it forbids (port 25, private ones, its own, which includes any site behind its proxy). So a refusal counts as down only for a part that has answered before, and until then it is unknown.
+For `tcp`, Cloudflare does not say why a connection was refused: a closed port reads like an address it forbids (port 25, private ones, its own, which includes any site behind its proxy). So a refusal counts as down only where that host and port have taken a connection before, and until then the part is unknown.
 
 An `http` check wants a 200 (`accept` for others) and follows no redirect: write the address it leads to. The configuration never leaves the Worker, and names secrets instead of holding them.
 
