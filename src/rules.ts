@@ -3,7 +3,7 @@
 import type { PartConfig, Reading } from "./config.ts";
 import { DAY, DAYS_SHOWN, MINUTE, SILENT_AFTER } from "./limits.ts";
 import type { Planned } from "./planned.ts";
-import { isPlannedAt, isSameWork, plannedFor } from "./planned.ts";
+import { isPlannedAt, isSameWork, occurrenceAt, plannedFor } from "./planned.ts";
 
 export interface Part {
     id: string;
@@ -169,7 +169,7 @@ export const shouldPost = ({ endedAt, post }: Incident): boolean => (post.state 
 
 /** The work that runs now, and what the webhook was told of that is over. Work that was over before it heard of it is not worth a word. */
 const trackWork = (before: Work[], planned: Planned[], now: number): Work[] => {
-    const running = planned.filter((entry) => isPlannedAt(entry, now));
+    const running = planned.map((entry) => occurrenceAt(entry, now)).filter((entry) => isPlannedAt(entry, now));
     const open = before.filter(({ message }) => message !== "done");
     const known = open.flatMap((work): Work[] => {
         const entry = running.find((one) => isSameWork(one, work));

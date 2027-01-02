@@ -179,6 +179,18 @@ describe("the big sentence", () => {
         expect(sentence(status(), [post({ ...work, startsAt: "2026-12-30T12:30:00Z" })]).title).toBe("Example works.");
     });
 
+    it("knows of work that comes round again, on a page that was built weeks ago", () => {
+        const repeats = { every: "week" as const, from: "2026-12-09T11:00:00.000Z", zone: "UTC" };
+        const work = post({ endsAt: "2026-12-09T13:00:00.000Z", kind: "planned", repeats, startsAt: repeats.from, title: "Move" });
+
+        expect(sentence(status("planned"), [work])).toMatchObject({ detail: "Until 13:00.", title: "Planned work: Move." });
+
+        const html = render({ builtAt: NOW, data: { ...data, posts: [work] } });
+
+        expect(html).toContain("30 December");
+        expect(html).toContain("Every week");
+    });
+
     it("names work that only the checker knows of yet", () => {
         expect(sentence(status("planned"))).toMatchObject({ title: "Planned work: Website.", tone: "planned" });
     });

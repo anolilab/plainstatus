@@ -6,11 +6,13 @@ import type { Marks } from "./marker.ts";
 import { LABEL, readMarks } from "./marker.ts";
 import type { Post, Update } from "./page.ts";
 import { isCalledOff } from "./page.ts";
-import type { Planned } from "./planned.ts";
+import type { Planned, Repeats } from "./planned.ts";
+import { APART, lastStartedBy } from "./planned.ts";
 import { TEXTS } from "./texts.ts";
+import { fromWall, toWall } from "./zone.ts";
 
 /** The headings of the issue forms, in every language there is. */
-const FIELDS = ["ends", "parts", "starts", "text", "weight"] as const;
+const FIELDS = ["ends", "parts", "repeats", "starts", "text", "weight"] as const;
 const HEADINGS = Object.values(TEXTS).flatMap((texts) => FIELDS.map((field) => [field, texts[`form_${field}`]().toLowerCase()] as const));
 
 /** What a form writes for a field that was left empty. */
@@ -24,17 +26,6 @@ const TICKED = /^\[x\] /iu;
 const LINE_BREAK = /\r?\n/u;
 /** The end after the minutes stands only with a zone, and is checked by whoever reads the whole. */
 const TIME = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})([:.\d]*(?:Z|[+-]\d{2}:\d{2}))?$/u;
-
-/** How far a zone's clocks are ahead at a moment. */
-const offsetOf = (time: number, timeZone: string): number => {
-    const parts = Object.fromEntries(
-        new Intl.DateTimeFormat("en-US", { day: "numeric", hour: "numeric", hourCycle: "h23", minute: "numeric", month: "numeric", timeZone, year: "numeric" })
-            .formatToParts(time)
-            .map(({ type, value }) => [type, Number(value)]),
-    );
-
-    return Date.UTC(parts["year"] ?? 0, (parts["month"] ?? 1) - 1, parts["day"], parts["hour"], parts["minute"]) - Math.floor(time / 60_000) * 60_000;
-};
 
 /** Reads `2027-01-03 06:00` as a time on the page's clocks, or a full time with its zone. */
 export const readTime = (text: string, timeZone: string): string | undefined => {
@@ -54,10 +45,7 @@ export const readTime = (text: string, timeZone: string): string | undefined => 
         return Number.isNaN(full.getTime()) ? undefined : full.toISOString();
     }
 
-    // Twice, as the first guess can lie on the other side of a change of the clocks.
-    const guess = written - offsetOf(written, timeZone);
-
-    return new Date(written - offsetOf(guess, timeZone)).toISOString();
+    return new Date(fromWall(written, timeZone)).toISOString();
 };
 
 type Field = (typeof FIELDS)[number];
@@ -100,6 +88,14 @@ const WEIGHTS = ["note", "outage", "problem"] as const;
 const weightOf = (text: string): (typeof WEIGHTS)[number] | undefined =>
     WEIGHTS.find((weight) => Object.values(TEXTS).some((texts) => texts[`weight_${weight}`]().toLowerCase() === text.toLowerCase()));
 
+const EVERY = ["day", "month", "never", "week"] as const;
+
+/** One of the words, in any language. A form that nobody touched says "never". Undefined: something else stands there. */
+const repeatsOf = (text: string): (typeof EVERY)[number] | undefined =>
+    text === "" || text.toLowerCase() === "none"
+        ? "never"
+        : EVERY.find((every) => Object.values(TEXTS).some((texts) => texts[`repeats_${every}`]().toLowerCase() === text.toLowerCase()));
+
 interface Named {
     ids: string[];
     /** What names nothing here. */
@@ -131,7 +127,7 @@ const partsOf = (page: ResolvedPage, text = ""): Named => {
 };
 
 /** What the kinds of post differ in. */
-interface About extends Pick<Post, "endsAt" | "kind" | "parts" | "startsAt" | "weight"> {
+interface About extends Pick<Post, "endsAt" | "kind" | "parts" | "repeats" | "startsAt" | "weight"> {
     /** Something an author should repair, although the post appears. */
     mistake?: string;
 }
@@ -173,6 +169,42 @@ const problemPost = (issue: IssueAnswer, { ids, unknown }: Named, sections: Sect
     };
 };
 
+interface Series {
+    closedAt: string | null;
+    endsAt: string | null;
+    every: Repeats["every"];
+    startsAt: string;
+    zone: string;
+}
+
+/** Work that comes round again, until its issue is closed. Or what is wrong with it. */
+const seriesOf = ({ closedAt, endsAt, every, startsAt, zone }: Series, parts: string[]): About | string => {
+    if (endsAt === null) {
+        return "it repeats, so write when it ends";
+    }
+
+    if (Date.parse(endsAt) - Date.parse(startsAt) >= APART[every]) {
+        return "it lasts until it comes round again";
+    }
+
+    if (every === "month" && new Date(toWall(Date.parse(startsAt), zone)).getUTCDate() > 28) {
+        return "not every month has its day, so start it on day 1 to 28";
+    }
+
+    const series = { endsAt, repeats: { every, from: startsAt, zone }, startsAt };
+
+    if (closedAt === null) {
+        return { ...series, kind: "planned", parts };
+    }
+
+    // Closing ends the series. What is left is the last time it ran, or nothing: called off.
+    const last = lastStartedBy(series, Date.parse(closedAt));
+
+    return last
+        ? { endsAt: closedAt < last.endsAt ? closedAt : last.endsAt, kind: "planned", parts, startsAt: last.startsAt }
+        : { endsAt: closedAt, kind: "planned", parts, startsAt };
+};
+
 /** Or what is wrong with it. Planned work silences the checks, so nothing in it is guessed. */
 const plannedPost = (issue: IssueAnswer, { ids, unknown }: Named, sections: Sections, timeZone: string): About | string => {
     const startsAt = readTime(sections.starts ?? "", timeZone);
@@ -190,7 +222,18 @@ const plannedPost = (issue: IssueAnswer, { ids, unknown }: Named, sections: Sect
         return nobodyIsCalled(unknown);
     }
 
+    const every = repeatsOf(sections.repeats ?? "");
+
+    if (every === undefined) {
+        return `"${sections.repeats ?? ""}" is neither never, every day, every week nor every month`;
+    }
+
     const closedAt = issue.closed_at === null ? null : isoOf(issue.closed_at);
+
+    if (every !== "never") {
+        return seriesOf({ closedAt, endsAt, every, startsAt, zone: timeZone }, ids);
+    }
+
     // Work that ended early ends when its issue is closed. Closed later, it ended as planned.
     const isEarly = closedAt !== null && (endsAt === null || closedAt < endsAt);
 
@@ -264,6 +307,6 @@ export const postsFrom = (page: ResolvedPage, issues: IssueAnswer[], comments: C
 export const plannedFrom = (posts: Post[], now: number): Planned[] =>
     posts
         .filter((post) => post.kind === "planned" && !isCalledOff(post) && (post.endsAt === null || Date.parse(post.endsAt) > now))
-        .map(({ endsAt, number, parts, startsAt, title }) => {
-            return { endsAt, number, parts, startsAt, title };
+        .map(({ endsAt, number, parts, repeats, startsAt, title }) => {
+            return { endsAt, number, parts, repeats, startsAt, title };
         });

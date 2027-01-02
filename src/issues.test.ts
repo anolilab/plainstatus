@@ -108,6 +108,47 @@ describe("a post", () => {
         });
     });
 
+    const repeating = (every: string, ends = "2027-01-03 07:00", over: Partial<IssueAnswer> = {}, starts = "2027-01-03 06:00"): IssueAnswer =>
+        issue({ body: `### Starts\n\n${starts}\n\n### Ends\n\n${ends}\n\n### Repeats\n\n${every}\n\n### What happens\n\nNo files.`, title: "Move", ...over });
+
+    it("about work that comes round again says how often, on the page's clocks", () => {
+        expect(only(repeating("Every week"))).toMatchObject({
+            repeats: { every: "week", from: "2027-01-03T05:00:00.000Z", zone: "Europe/Berlin" },
+            startsAt: "2027-01-03T05:00:00.000Z",
+        });
+        expect(only(repeating("Jede Woche"))?.repeats?.every).toBe("week");
+        expect(only(repeating("Never"))?.repeats).toBeUndefined();
+        expect(only(repeating("None"))?.repeats).toBeUndefined();
+    });
+
+    it("about repeating work that was closed is the last time it ran, or called off", () => {
+        expect(only(repeating("Every week", "2027-01-03 07:00", { closed_at: "2027-01-12T00:00:00Z" }))).toMatchObject({
+            endsAt: "2027-01-10T06:00:00.000Z",
+            startsAt: "2027-01-10T05:00:00.000Z",
+        });
+        expect(only(repeating("Every week", "2027-01-03 07:00", { closed_at: "2027-01-10T05:30:00Z" }))).toMatchObject({
+            endsAt: "2027-01-10T05:30:00.000Z",
+            startsAt: "2027-01-10T05:00:00.000Z",
+        });
+        expect(only(repeating("Every week", "2027-01-03 07:00", { closed_at: "2027-01-01T00:00:00Z" }))).toMatchObject({
+            endsAt: "2027-01-01T00:00:00.000Z",
+            startsAt: "2027-01-03T05:00:00.000Z",
+        });
+    });
+
+    it.each([
+        ["a word nobody knows", repeating("fortnightly"), '"fortnightly" is neither never, every day, every week nor every month'],
+        ["no end", repeating("Every week", "_No response_"), "it repeats, so write when it ends"],
+        ["a length up to the next time", repeating("Every day", "2027-01-04 06:00"), "it lasts until it comes round again"],
+        [
+            "a day that not every month has",
+            repeating("Every month", "2027-01-30 07:00", {}, "2027-01-30 06:00"),
+            "not every month has its day, so start it on day 1 to 28",
+        ],
+    ])("about repeating work with %s is left out and named", (_name, entry, mistake) => {
+        expect(postsFrom(page, [entry], [])).toEqual({ mistakes: [`#1 "Move" is not on the page: ${mistake}.`], posts: [] });
+    });
+
     it("names a group for all its parts", () => {
         expect(only(issue({ body: "### Parts\n\ndocuments" }))?.parts).toEqual(["files"]);
     });

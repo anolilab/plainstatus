@@ -32,7 +32,9 @@ const whenOf = (page: ResolvedPage, post: Post, now: number): string => {
     }
 
     if (post.kind === "planned") {
-        return post.endsAt === null ? `${time(post.startsAt)}. ${texts.end_unknown()}` : `${time(post.startsAt)} ${texts.to()} ${time(post.endsAt)}.`;
+        const again = post.repeats ? ` ${texts[`repeats_${post.repeats.every}`]()}.` : "";
+
+        return post.endsAt === null ? `${time(post.startsAt)}. ${texts.end_unknown()}` : `${time(post.startsAt)} ${texts.to()} ${time(post.endsAt)}.${again}`;
     }
 
     const weight = post.weight ? `${texts[`weight_${post.weight}`]()}: ` : "";

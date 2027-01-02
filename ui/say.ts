@@ -2,7 +2,7 @@
 import { DAY, DAYS_SHOWN, SILENT_AFTER } from "../src/limits.ts";
 import type { Post } from "../src/page.ts";
 import { isOver, isProblem, minutesOf } from "../src/page.ts";
-import { isPlannedAt } from "../src/planned.ts";
+import { isPlannedAt, occurrenceAt } from "../src/planned.ts";
 import type { PublicState, PublicStatus } from "../src/rules.ts";
 import type { LivePart } from "./live.ts";
 import { joinParts } from "./live.ts";
@@ -200,7 +200,7 @@ const fromStatus = (scene: Scene, status: PublicStatus): Said => {
         return { detail: texts.no_result({ parts: namesOf(unknown) }), title: texts.cannot_check_all(), tone: "unknown" };
     }
 
-    const work = data.posts.find((post) => post.kind === "planned" && isPlannedAt(post, now));
+    const work = data.posts.map((post) => occurrenceAt(post, now)).find((post) => post.kind === "planned" && isPlannedAt(post, now));
 
     if (work) {
         return fromPlan(scene, work);

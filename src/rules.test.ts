@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Reading } from "./config.ts";
 import type { Planned } from "./planned.ts";
+import { lastStartedBy, occurrenceAt } from "./planned.ts";
 import type { Incident, PageState, Work } from "./rules.ts";
-import { afterTelling, EMPTY_STATE, nextState, publicStatus } from "./rules.ts";
+import { afterTelling, EMPTY_STATE, nextState, publicStatus, shouldTell } from "./rules.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 30, 12);
@@ -215,6 +216,76 @@ describe("what the webhook hears about planned work", () => {
 
     it("is nothing where nobody asked for it", () => {
         expect(after([known(short, "sent")], [short], 5, false)).toEqual([]);
+    });
+});
+
+describe("planned work that repeats", () => {
+    const weekly = (from: string, endsAt: string, every: "day" | "month" | "week" = "week") => {
+        return { endsAt, parts: ["site"], repeats: { every, from, zone: "Europe/Berlin" }, startsAt: from };
+    };
+    // Saturdays at 06:00 in Berlin, a week before the clocks go forward.
+    const saturdays = weekly("2027-03-20T05:00:00.000Z", "2027-03-20T06:00:00.000Z");
+
+    it.each([
+        ["the first time before it begins", saturdays, "2027-03-01T00:00:00Z", "2027-03-20T05:00:00.000Z"],
+        ["the one that runs", saturdays, "2027-03-27T05:30:00Z", "2027-03-27T05:00:00.000Z"],
+        ["the next one once that is over, at the same time on the clock", saturdays, "2027-03-27T06:00:00Z", "2027-04-03T04:00:00.000Z"],
+        ["still the same time on the clock a year later", saturdays, "2028-03-18T00:00:00Z", "2028-03-18T05:00:00.000Z"],
+        ["the next day", weekly("2027-01-02T01:00:00.000Z", "2027-01-02T02:00:00.000Z", "day"), "2027-01-05T03:00:00Z", "2027-01-06T01:00:00.000Z"],
+        [
+            "the same day next month",
+            weekly("2027-01-15T01:00:00.000Z", "2027-01-15T02:00:00.000Z", "month"),
+            "2027-06-20T00:00:00Z",
+            "2027-07-15T00:00:00.000Z",
+        ],
+    ])("is %s", (_name, work, time, startsAt) => {
+        expect(occurrenceAt(work, Date.parse(time)).startsAt).toBe(startsAt);
+    });
+
+    it("has a last time it started, but none before the first", () => {
+        expect(lastStartedBy(saturdays, Date.parse("2027-04-01T00:00:00Z"))?.startsAt).toBe("2027-03-27T05:00:00.000Z");
+        expect(lastStartedBy(saturdays, Date.parse("2027-03-19T00:00:00Z"))).toBeUndefined();
+    });
+
+    it("is no outage the second time either, and the webhook hears of each time", () => {
+        const first = at(0);
+        const series: Planned = {
+            endsAt: new Date(first + 60 * MINUTE).toISOString(),
+            number: 7,
+            parts: ["site"],
+            repeats: { every: "day", from: new Date(first).toISOString(), zone: "UTC" },
+            startsAt: new Date(first).toISOString(),
+        };
+        const day = 24 * 60;
+        let state = EMPTY_STATE;
+        const heard: string[] = [];
+
+        // Each time: as it starts, and after its end.
+        for (const minute of [1, 61, 62, day + 1, day + 61]) {
+            state = nextState(state, [{ id: "site" }], {
+                canPost: false,
+                canTell: true,
+                canTellWork: true,
+                now: at(minute),
+                planned: [series],
+                readings: { site: "down" },
+            });
+            expect(publicStatus([{ id: "site", name: "Website" }], state, at(minute)).state === "planned").toBe(minute % day < 60);
+            state = {
+                ...state,
+                work: state.work.map((work) => {
+                    if (!shouldTell(work)) {
+                        return work;
+                    }
+
+                    heard.push(`${work.endedAt === null ? "runs" : "over"} ${work.startsAt.slice(8, 10)}`);
+
+                    return afterTelling(work);
+                }),
+            };
+        }
+
+        expect(heard).toEqual(["runs 30", "over 30", "runs 31", "over 31"]);
     });
 });
 

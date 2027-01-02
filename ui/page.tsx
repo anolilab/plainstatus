@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 
 import type { Post } from "../src/page.ts";
 import { isCalledOff, isOver, minutesOf } from "../src/page.ts";
+import { occurrenceAt } from "../src/planned.ts";
 import { Chevron } from "./chevron.tsx";
 import { Credit } from "./credit.tsx";
 import { LanguageSwitch } from "./language.tsx";
@@ -160,6 +161,7 @@ const When = ({ post }: { post: Post }) => {
                                 : `${clock.day(post.endsAt)}, ${clock.time(post.endsAt)}`}
                         </Time>
                         {` ${clock.zone(post.endsAt)}`}
+                        {post.repeats && `. ${texts[`repeats_${post.repeats.every}`]()}`}
                     </>
                 )}
             </>
@@ -300,7 +302,13 @@ const LastCheck = ({ at }: { at: string | null | undefined }) => {
     );
 };
 
-export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => {
+/** With what repeats at the time it is now: the page can have been built long ago. */
+const atItsTime = (scene: Scene): Scene => {
+    return { ...scene, data: { ...scene.data, posts: scene.data.posts.map((post) => occurrenceAt(post, scene.now)) } };
+};
+
+export const StatusPage = ({ answer, ...built }: Scene & { answer: Answer }) => {
+    const scene = atItsTime(built);
     const { data, now, texts } = scene;
     const status = typeof answer === "object" ? answer : undefined;
     const isAhead = (post: Post): boolean => post.kind === "planned" && !isOver(post, now);
@@ -325,7 +333,8 @@ export const StatusPage = ({ answer, ...scene }: Scene & { answer: Answer }) => 
 };
 
 /** Every post there is. It asks nobody. */
-export const ArchivePage = (scene: Scene) => {
+export const ArchivePage = (built: Scene) => {
+    const scene = atItsTime(built);
     const { data, texts } = scene;
 
     return (
