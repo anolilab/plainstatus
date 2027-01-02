@@ -1,5 +1,6 @@
 /** What the build hands to the page. It is written into the HTML, so everything in it is public. */
 import { MINUTE } from "./limits.ts";
+import type { Repeats } from "./planned.ts";
 import type { Language } from "./texts.ts";
 
 export interface Update {
@@ -14,6 +15,8 @@ export interface Post {
     number: number;
     /** Ids. Empty: not said. */
     parts: string[];
+    /** Planned work that comes round again. `startsAt` and `endsAt` are of one time it runs. */
+    repeats?: Repeats;
     startsAt: string;
     title: string;
     /** Newest first. */

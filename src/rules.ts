@@ -3,7 +3,7 @@
 import type { PartConfig, Reading } from "./config.ts";
 import { DAY, DAYS_SHOWN, MINUTE, SILENT_AFTER } from "./limits.ts";
 import type { Planned } from "./planned.ts";
-import { isPlannedAt, isSameWork, plannedFor } from "./planned.ts";
+import { currentOf, isPlannedAt, isSameWork, plannedFor } from "./planned.ts";
 
 export interface Part {
     id: string;
@@ -227,8 +227,9 @@ export const nextState = (
     configs: Pick<PartConfig, "hidden" | "id">[],
     { canPost, canTell, canTellWork = false, isWaiting = false, now, planned, readings, reporting = [], suppliers = [] }: Minute,
 ): PageState => {
+    const current = currentOf(planned, now);
     const before = configs.map(({ id }) => state.parts.find((part) => part.id === id) ?? newPart(id));
-    const parts = before.map((part) => (plannedFor(planned, part.id, now) ? part : advance(part, readings[part.id], now)));
+    const parts = before.map((part) => (plannedFor(current, part.id, now) ? part : advance(part, readings[part.id], now)));
     // A webhook that was taken out of the configuration is told nothing, also not when it comes back.
     const known = canTell
         ? state.incidents
@@ -256,7 +257,7 @@ export const nextState = (
                     return [part.id, days];
                 }
 
-                return [part.id, countDay(days, plannedFor(planned, part.id, now) ? "works" : part.state, now)];
+                return [part.id, countDay(days, plannedFor(current, part.id, now) ? "works" : part.state, now)];
             }),
         ),
         incidents: [...known.filter(({ endedAt }) => endedAt !== null), ...running].filter((entry) => isUnfinished(entry)),
@@ -264,7 +265,7 @@ export const nextState = (
         planned,
         reporting,
         suppliers,
-        work: canTellWork ? trackWork(state.work, planned, now) : [],
+        work: canTellWork ? trackWork(state.work, current, now) : [],
     };
 };
 
@@ -305,11 +306,12 @@ export interface PublicStatus {
 
 /** What the checker answers. Everyone can read it: state words, times and minutes, never an address, a status code or an error text. */
 export const publicStatus = (names: { id: string; name: string }[], state: PageState, now: number): Omit<PublicStatus, "suppliers"> => {
+    const current = currentOf(state.planned, now);
     const parts = names.map(({ id, name }): PublicPart => {
         const part = state.parts.find((entry) => entry.id === id) ?? newPart(id);
         const isKnown = part.state !== "unknown" && now - (part.recent.at(-1)?.at ?? 0) <= SILENT_AFTER;
 
-        const work = plannedFor(state.planned, id, now);
+        const work = plannedFor(current, id, now);
 
         if (work) {
             return { days: state.days[id] ?? [], id, name, since: work.startsAt, state: "planned" };

@@ -247,9 +247,11 @@ A part has `slowAfter` as well: the milliseconds after which an answer is slow, 
 | Close it | It is over, with how long it took |
 | Close it as “not planned” | Nothing: the post is taken back |
 | Choose “How bad” in the form [Problem](template/.github/ISSUE_TEMPLATE/problem.yml) | An outage makes the page red, whatever the checks see. A note stands below the big sentence, which still says that all works |
-| Use the form [Planned work](template/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over |
+| Use the form [Planned work](template/.github/ISSUE_TEMPLATE/planned.yml) | Work that is announced, then runs, then is over. With "Repeats" it comes round every day, week or month until you close it |
 
 Only what the `authors` write is published. Links, `**bold**` and `` `code` `` are formatted, everything else stays text. Planned work with a time or a part nobody can read is left out, and the workflow fails, so GitHub tells you.
+
+Work that repeats needs an end, and keeps to the clocks of your `timeZone` when they change. It needs a checker of the same version as the page: `npm run update` brings the new form, `npm run deploy` the checker.
 
 </details>
 

@@ -10,6 +10,7 @@ import type { CommentAnswer, IssueAnswer } from "./github.ts";
 import { plannedFrom, postsFrom } from "./issues.ts";
 import { DAY, DAYS_SHOWN } from "./limits.ts";
 import type { Built, PageData, Post } from "./page.ts";
+import { occurrenceAt } from "./planned.ts";
 import type { Language } from "./texts.ts";
 import { TEXTS } from "./texts.ts";
 
@@ -27,7 +28,10 @@ export const buildSite = (
     { comments, issues }: { comments: CommentAnswer[]; issues: IssueAnswer[] },
     { brand = NO_BRAND, now, render }: { brand?: BrandFiles; now: number; render: Render },
 ): Site => {
-    const { mistakes, posts } = postsFrom(page, issues, comments);
+    const published = postsFrom(page, issues, comments);
+    const { mistakes } = published;
+    // What repeats is written with its next time, which a checker of an older version understands too.
+    const posts = published.posts.map((post) => occurrenceAt(post, now)).toSorted((a, b) => b.startsAt.localeCompare(a.startsAt));
     const isRecent = ({ endsAt }: Post): boolean => endsAt === null || now - Date.parse(endsAt) < DAYS_SHOWN * DAY;
     const recent = posts.filter((post) => isRecent(post));
     const { answer, contact, home, language, languages = Object.keys(TEXTS) as Language[], links, name, timeZone, url } = page;

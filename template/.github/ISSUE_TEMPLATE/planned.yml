@@ -13,6 +13,12 @@ body:
           label: "Ends"
           description: "Empty when you do not know it yet. The work then lasts until you close the issue."
           placeholder: "2027-01-03 07:00"
+    - type: "dropdown"
+      attributes:
+          label: "Repeats"
+          description: "At the same time of day, until you close the issue. It needs an end."
+          options: ["Never", "Every day", "Every week", "Every month"]
+          default: 0
     - type: "input"
       attributes:
           label: "Parts"
